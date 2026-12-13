@@ -1,105 +1,262 @@
-use tauri::Manager;
+mod bandeja;
+mod config;
+mod janela;
+mod memoria;
+mod servidor;
+mod vigia;
+
+use config::Config;
+use memoria::{Processo, Ram, Vram};
+use serde::Serialize;
+use servidor::{Estado, Modelo, Nucleo};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_window_state::StateFlags;
 
-/// Tema da janela nativa (None = segue o Windows). Define a cor dos botões da barra de título.
+/// Argumento do "abrir com o Windows": abre só na bandeja.
+const ARG_AUTOSTART: &str = "--autostart";
+
+/// Comandos de linha, para atalhos e scripts (valem também com o app já aberto):
+///   --ligar [arquivo.gguf]   liga o modelo dado ou o padrão
+///   --chat                   abre o chat (com --ligar, quando o servidor ficar pronto)
+///   --desligar               desliga o servidor
+/// Devolve se havia algum comando: nesse caso a janela não abre.
+fn comandos(app: &AppHandle, args: &[String]) -> bool {
+    let tem = |a: &str| args.iter().any(|x| x == a);
+    let chat = tem("--chat");
+    if tem("--desligar") {
+        servidor::desligar(app);
+        return true;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--ligar") {
+        let modelo = args.get(i + 1).filter(|a| !a.starts_with("--")).cloned();
+        servidor::ligar(app, modelo, chat);
+        return true;
+    }
+    if chat {
+        abrir_chat(app);
+        return true;
+    }
+    false
+}
+
+/// Algo mudou no estado do servidor: avisa a janela e refaz a bandeja.
+pub fn mudou(app: &AppHandle) {
+    let _ = app.emit("estado", ());
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || bandeja::atualizar(&a));
+}
+
+/// Caixa de mensagem sem bloquear quem chamou.
+pub fn avisar(app: &AppHandle, texto: &str, atencao: bool) {
+    let tipo = if atencao { MessageDialogKind::Warning } else { MessageDialogKind::Info };
+    app.dialog().message(texto).title("LLM Tray").kind(tipo).show(|_| {});
+}
+
+pub fn abrir_url(alvo: &str) {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let largo = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (verbo, alvo) = (largo("open"), largo(alvo));
+    unsafe {
+        ShellExecuteW(std::ptr::null_mut(), verbo.as_ptr(), alvo.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
+    }
+}
+
+pub fn abrir_chat(app: &AppHandle) {
+    let porta = app.state::<Nucleo>().config().porta;
+    abrir_url(&format!("http://127.0.0.1:{porta}"));
+}
+
+/// Sai do app. O servidor ligado pelo app sai junto (o servidor adotado fica, porque não é do app).
+pub fn sair(app: &AppHandle) {
+    let e = app.state::<Nucleo>().estado();
+    if e.pid.is_some() && !e.adotado {
+        servidor::desligar(app);
+    }
+    app.exit(0);
+}
+
+// ---------- Comandos da janela ----------
+
+#[derive(Serialize)]
+struct Status {
+    estado: Estado,
+    ram: Ram,
+    vram: Option<Vram>,
+    ram_servidor: Option<u64>,
+    maiores: Vec<Processo>,
+    /// Pasta do llama.cpp válida e versão encontrada.
+    versao_llama: Option<String>,
+    erro_llama: Option<String>,
+    /// RAM livre + VRAM livre - margem: o que dá para carregar agora com folga.
+    cabe_gib: f64,
+    porta: u16,
+    aviso_gib: f64,
+    critico_gib: f64,
+}
+
 #[tauri::command]
-fn set_window_theme(window: tauri::WebviewWindow, theme: Option<String>) -> Result<(), String> {
-    let t = match theme.as_deref() {
-        Some("dark") => Some(tauri::Theme::Dark),
-        Some("light") => Some(tauri::Theme::Light),
-        _ => None,
+async fn status(app: AppHandle) -> Result<Status, String> {
+    let n = app.state::<Nucleo>();
+    let cfg = n.config();
+    let estado = n.estado();
+    let (versao_llama, erro_llama) = match servidor::achar_exe(&cfg.pasta_llama) {
+        Ok((_, v)) => (Some(v), None),
+        Err(e) => (None, Some(e)),
     };
-    window.set_theme(t).map_err(|e| e.to_string())
+    let m = servidor::margem(&n, &cfg, 0);
+    Ok(Status {
+        ram_servidor: servidor::ram_servidor(&estado),
+        estado,
+        ram: memoria::ram(),
+        vram: n.vram(),
+        maiores: n.maiores(),
+        versao_llama,
+        erro_llama,
+        cabe_gib: m.cabe_gib,
+        porta: cfg.porta,
+        aviso_gib: cfg.aviso_gib,
+        critico_gib: cfg.critico_gib,
+    })
 }
 
-/// Cores da barra de título nativa, em "#rrggbb": fundo, texto do título e borda da janela.
-/// None volta à cor padrão do Windows. Só o Windows 11 aceita; no 10 a barra fica como está.
 #[tauri::command]
-fn set_title_bar_colors(
-    window: tauri::WebviewWindow,
-    caption: Option<String>,
-    text: Option<String>,
-    border: Option<String>,
-) -> Result<(), String> {
-    let background = caption.as_deref().map(rgb).transpose()?;
-    let colors = [caption, text, border].map(|c| c.as_deref().map(colorref).transpose());
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Graphics::Dwm::{
-            DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
-        };
-        const DEFAULT: u32 = 0xFFFF_FFFF; // DWMWA_COLOR_DEFAULT
-        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as _;
-        for (attr, color) in [DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_BORDER_COLOR].into_iter().zip(colors) {
-            let c = color?.unwrap_or(DEFAULT);
-            // O resultado é ignorado de propósito: no Windows 10 o atributo não existe
-            unsafe { DwmSetWindowAttribute(hwnd, attr as u32, (&c as *const u32).cast(), 4) };
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = colors;
-    // Fundo do WebView na cor da moldura: é o que aparece antes da primeira pintura da página
-    // e nas bordas expostas ao redimensionar, que senão ficariam brancos
-    if let Some((r, g, b)) = background {
-        let _ = window.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
-    }
-    // A janela nasce oculta (tauri.conf.json) e aparece na primeira pintura da barra: sem barra na cor errada
-    if !window.is_visible().unwrap_or(true) {
-        window.show().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+async fn modelos(app: AppHandle) -> Vec<Modelo> {
+    servidor::listar_modelos(&app.state::<Nucleo>().config())
 }
 
-/// "#rrggbb" em (r, g, b).
-fn rgb(hex: &str) -> Result<(u8, u8, u8), String> {
-    let v = hex
-        .strip_prefix('#')
-        .filter(|h| h.len() == 6)
-        .and_then(|h| u32::from_str_radix(h, 16).ok())
-        .ok_or_else(|| format!("cor inválida: {hex}"))?;
-    Ok(((v >> 16) as u8, (v >> 8) as u8, v as u8))
+#[tauri::command]
+fn config_ler(app: AppHandle) -> Config {
+    app.state::<Nucleo>().config()
 }
 
-/// "#rrggbb" para o COLORREF do Windows (0x00BBGGRR).
-fn colorref(hex: &str) -> Result<u32, String> {
-    let (r, g, b) = rgb(hex)?;
-    Ok(((b as u32) << 16) | ((g as u32) << 8) | r as u32)
+#[tauri::command]
+fn config_salvar(app: AppHandle, cfg: Config) -> Result<Config, String> {
+    let n = app.state::<Nucleo>();
+    let cfg = cfg.normalizar();
+    cfg.salvar(&n.cfg_arquivo)?;
+    *n.cfg.lock().unwrap() = cfg.clone();
+    mudou(&app);
+    Ok(cfg)
+}
+
+#[tauri::command]
+fn ligar(app: AppHandle, modelo: Option<String>) {
+    servidor::ligar(&app, modelo, false);
+}
+
+#[tauri::command]
+fn desligar(app: AppHandle) {
+    servidor::desligar(&app);
+}
+
+#[tauri::command]
+fn limpar_erro(app: AppHandle) {
+    servidor::limpar_erro(&app);
+}
+
+#[tauri::command]
+fn chat(app: AppHandle) {
+    abrir_chat(&app);
+}
+
+#[tauri::command]
+fn abrir_log(app: AppHandle) {
+    let log = app.state::<Nucleo>().log.clone();
+    if log.is_file() {
+        abrir_url(&log.to_string_lossy());
+    } else if let Some(pasta) = log.parent() {
+        abrir_url(&pasta.to_string_lossy());
+    }
+}
+
+#[tauri::command]
+async fn escolher_pasta(app: AppHandle, titulo: String, atual: Option<String>) -> Option<String> {
+    let mut d = app.dialog().file().set_title(titulo);
+    if let Some(a) = atual.filter(|a| std::path::Path::new(a).is_dir()) {
+        d = d.set_directory(a);
+    }
+    d.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn autostart_ler(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn autostart_definir(app: AppHandle, ligado: bool) -> Result<bool, String> {
+    let a = app.autolaunch();
+    if ligado { a.enable() } else { a.disable() }.map_err(|e| e.to_string())?;
+    a.is_enabled().map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // Reabre com o tamanho, a posição e o maximizado de quando foi fechado
+    let app = tauri::Builder::default()
+        // Primeiro plugin: uma segunda abertura só traz a janela da instância que já roda
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !comandos(app, &args) {
+                janela::abrir(app);
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![ARG_AUTOSTART]),
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        // Reabre a janela com o tamanho e a posição de quando foi fechada
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION)
                 .build(),
         )
-        // Rede de segurança: se o JS não pintar a barra (erro na página), mostra a janela mesmo assim
         .setup(|app| {
-            if let Some(w) = app.get_webview_window("main") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(3));
-                    if !w.is_visible().unwrap_or(true) {
-                        let _ = w.show();
-                    }
-                });
+            let caminhos = app.path();
+            let cfg_arquivo = caminhos.app_config_dir()?.join("config.json");
+            let log = caminhos.app_log_dir()?.join("llama-server.log");
+            app.manage(Nucleo::novo(cfg_arquivo, log));
+
+            let h = app.handle();
+            bandeja::criar(h)?;
+            vigia::iniciar(h);
+
+            // Aberto à mão, ou sem configuração: mostra a janela. Pelo "abrir com o Windows" ou com um
+            // comando de linha: só a bandeja.
+            let configurado = !h.state::<Nucleo>().config().pasta_llama.is_empty();
+            let args: Vec<String> = std::env::args().collect();
+            let pelo_windows = args.iter().any(|a| a == ARG_AUTOSTART);
+            let comando = configurado && comandos(h, &args);
+            if !configurado || !(pelo_windows || comando) {
+                janela::abrir(h);
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_window_theme, set_title_bar_colors])
-        .run(tauri::generate_context!())
+        .invoke_handler(tauri::generate_handler![
+            janela::set_window_theme,
+            janela::set_title_bar_colors,
+            status,
+            modelos,
+            config_ler,
+            config_salvar,
+            ligar,
+            desligar,
+            limpar_erro,
+            chat,
+            abrir_log,
+            escolher_pasta,
+            autostart_ler,
+            autostart_definir,
+        ])
+        .build(tauri::generate_context!())
         .expect("erro ao iniciar o app");
-}
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn colorref_inverte_para_bgr() {
-        assert_eq!(super::colorref("#1d1d20"), Ok(0x0020_1d1d));
-        assert_eq!(super::colorref("#ff0080"), Ok(0x0080_00ff));
-        assert!(super::colorref("1d1d20").is_err());
-        assert!(super::colorref("#fff").is_err());
-        assert!(super::colorref("#gggggg").is_err());
-    }
+    app.run(|_app, ev| {
+        // Fechar a janela não fecha o app: ele continua na bandeja. Só o "Sair" (exit com código) fecha.
+        if let RunEvent::ExitRequested { code: None, api, .. } = ev {
+            api.prevent_exit();
+        }
+    });
 }

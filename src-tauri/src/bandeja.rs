@@ -1,0 +1,135 @@
+//! Ícone na bandeja: o estado no ícone e na dica, e o menu (ligar, desligar, abrir o chat, modelos).
+//! O menu é refeito a cada mudança de estado, para mostrar só o que dá para fazer naquele momento.
+
+use crate::servidor::{self, Fase, Nucleo};
+use std::path::Path;
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Wry};
+
+const ID: &str = "bandeja";
+const PREFIXO_MODELO: &str = "modelo:";
+
+fn icone(fase: Fase, alerta: bool) -> Image<'static> {
+    let bytes: &[u8] = match (fase, alerta) {
+        (_, true) | (Fase::Erro, _) => include_bytes!("../icons/tray/alerta.png"),
+        (Fase::Ligado, _) => include_bytes!("../icons/tray/ligado.png"),
+        (Fase::Ligando, _) => include_bytes!("../icons/tray/ligando.png"),
+        (Fase::Desligado, _) => include_bytes!("../icons/tray/desligado.png"),
+    };
+    Image::from_bytes(bytes).expect("ícone da bandeja embutido")
+}
+
+pub fn criar(app: &AppHandle) -> tauri::Result<()> {
+    let menu = montar_menu(app)?;
+    TrayIconBuilder::with_id(ID)
+        .icon(icone(Fase::Desligado, false))
+        .tooltip("LLM Tray: desligado")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| acao(app, ev.id().as_ref()))
+        .on_tray_icon_event(|tray, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                crate::janela::abrir(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    atualizar(app);
+    Ok(())
+}
+
+fn acao(app: &AppHandle, id: &str) {
+    match id {
+        "ligar" => servidor::ligar(app, None, false),
+        "desligar" => servidor::desligar(app),
+        "chat" => crate::abrir_chat(app),
+        "janela" => crate::janela::abrir(app),
+        "sair" => crate::sair(app),
+        outro => {
+            if let Some(caminho) = outro.strip_prefix(PREFIXO_MODELO) {
+                servidor::ligar(app, Some(caminho.to_string()), false);
+            }
+        }
+    }
+}
+
+/// Ícone, dica e menu de acordo com o estado. Chamar na thread principal.
+pub fn atualizar(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(ID) else { return };
+    let e = app.state::<Nucleo>().estado();
+    let _ = tray.set_icon(Some(icone(e.fase, e.avisou)));
+    let _ = tray.set_tooltip(Some(dica(&e)));
+    if let Ok(menu) = montar_menu(app) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+fn nome_curto(caminho: &str) -> String {
+    let nome = Path::new(caminho).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    if nome.chars().count() > 48 {
+        format!("{}…", nome.chars().take(47).collect::<String>())
+    } else {
+        nome
+    }
+}
+
+/// Linha de estado, usada na dica e no topo do menu.
+fn resumo(e: &servidor::Estado) -> String {
+    match e.fase {
+        Fase::Desligado => "Desligado".into(),
+        Fase::Ligando => "Ligando…".into(),
+        Fase::Erro => "Erro ao ligar".into(),
+        Fase::Ligado => {
+            let vel = e.tok_s.map(|v| format!(" · {v:.1} tok/s")).unwrap_or_default();
+            let fora = if e.adotado { " por fora" } else { "" };
+            format!("Ligado{fora}{vel}")
+        }
+    }
+}
+
+fn dica(e: &servidor::Estado) -> String {
+    let mut t = format!("LLM Tray: {}", resumo(e).to_lowercase());
+    if let Some(m) = e.modelo.as_deref().filter(|_| e.fase != Fase::Desligado) {
+        t.push('\n');
+        t.push_str(&nome_curto(m));
+    }
+    if e.avisou {
+        t.push_str("\nPouca RAM disponível");
+    }
+    // A dica da bandeja do Windows corta em 127 caracteres
+    t.chars().take(127).collect()
+}
+
+fn montar_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let n = app.state::<Nucleo>();
+    let cfg = n.config();
+    let e = n.estado();
+    let parado = matches!(e.fase, Fase::Desligado | Fase::Erro);
+    let ligado = e.fase == Fase::Ligado;
+
+    let estado = MenuItem::with_id(app, "estado", resumo(&e), false, None::<&str>)?;
+    let rotulo_ligar = if cfg.modelo_padrao.is_empty() {
+        "Ligar (escolha o modelo padrão)".to_string()
+    } else {
+        format!("Ligar {}", nome_curto(&cfg.modelo_padrao))
+    };
+    let ligar = MenuItem::with_id(app, "ligar", rotulo_ligar, parado && !cfg.modelo_padrao.is_empty(), None::<&str>)?;
+
+    let modelos = servidor::listar_modelos(&cfg);
+    let outros = Submenu::with_id(app, "outros", "Ligar outro modelo", parado && !modelos.is_empty())?;
+    for m in &modelos {
+        let rotulo = format!("{}  ({:.1} GiB)", nome_curto(&m.caminho), m.bytes as f64 / crate::memoria::GIB);
+        outros.append(&MenuItem::with_id(app, format!("{PREFIXO_MODELO}{}", m.caminho), rotulo, true, None::<&str>)?)?;
+    }
+
+    let desligar = MenuItem::with_id(app, "desligar", "Desligar", !parado, None::<&str>)?;
+    let chat = MenuItem::with_id(app, "chat", "Abrir o chat", ligado, None::<&str>)?;
+    let janela = MenuItem::with_id(app, "janela", "Abrir o LLM Tray", true, None::<&str>)?;
+    let sair = MenuItem::with_id(app, "sair", "Sair", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+
+    Menu::with_items(app, &[&estado, &sep1, &ligar, &outros, &desligar, &chat, &sep2, &janela, &sep3, &sair])
+}

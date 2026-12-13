@@ -6,4 +6,20 @@ const call = (cmd, args) => (core ? core.invoke(cmd, args) : Promise.reject(new 
 export const api = {
   setTheme: (theme) => call('set_window_theme', { theme }),
   setTitleBar: (caption, text, border) => call('set_title_bar_colors', { caption, text, border }),
+
+  status: () => call('status'),
+  modelos: () => call('modelos'),
+  configLer: () => call('config_ler'),
+  configSalvar: (cfg) => call('config_salvar', { cfg }),
+  ligar: (modelo) => call('ligar', { modelo }),
+  desligar: () => call('desligar'),
+  limparErro: () => call('limpar_erro'),
+  chat: () => call('chat'),
+  abrirLog: () => call('abrir_log'),
+  escolherPasta: (titulo, atual) => call('escolher_pasta', { titulo, atual }),
+  autostartLer: () => call('autostart_ler'),
+  autostartDefinir: (ligado) => call('autostart_definir', { ligado }),
+
+  // Avisos do Rust quando o estado do servidor muda
+  aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),
 };

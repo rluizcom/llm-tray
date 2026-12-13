@@ -6,7 +6,7 @@ const KEY = 'app.config'; // a mesma de boot.js
 
 export const ACCENTS = [['Lavanda', 295], ['Índigo', 265], ['Azul', 240], ['Ciano', 200], ['Verde', 155], ['Âmbar', 80], ['Rosa', 350]];
 
-const DEFAULTS = { theme: 'system', accent: 295, panelW: 320 };
+const DEFAULTS = { theme: 'system', accent: 295 };
 
 export function loadConfig() {
   try {

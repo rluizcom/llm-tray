@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    modelo_app_tauri_lib::run();
+    llm_tray_lib::run();
 }

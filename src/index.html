@@ -3,282 +3,150 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Modelo App Tauri</title>
+  <title>LLM Tray</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/demo.css">
+  <link rel="stylesheet" href="css/llm.css">
   <script src="js/boot.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <div class="app" id="app">
-    <aside class="side">
-      <div class="brand">
-        <img src="assets/icon.svg" alt="" width="30" height="30">
-        <div><small>Modelo</small><b class="display">App Tauri</b></div>
-      </div>
-      <label class="field">
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
-        <input id="search" type="search" placeholder="Buscar…" autocomplete="off" spellcheck="false" aria-label="Buscar">
-        <span class="kbd">Ctrl K</span>
-      </label>
-      <div class="side-scroll">
-        <div class="section-label side-h"><span>Navegação</span></div>
-        <ul class="list" id="nav">
-          <li class="list-item is-active" data-target="sec-aparencia">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/></svg>
-            <span>Aparência</span><span class="count">2</span>
-          </li>
-          <li class="list-item" data-target="sec-tipografia">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4V3h10v1M8 3v10M6 13h4"/></svg>
-            <span>Tipografia</span><span class="count">6</span>
-          </li>
-          <li class="list-item" data-target="sec-botoes">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="5" width="12" height="6" rx="2"/></svg>
-            <span>Botões</span><span class="count">9</span>
-          </li>
-          <li class="list-item" data-target="sec-campos">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="2"/><path d="M5 8h3"/></svg>
-            <span>Campos</span><span class="count">5</span>
-          </li>
-          <li class="list-item" data-target="sec-selecao">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
-            <span>Seleção e selos</span><span class="count">12</span>
-          </li>
-          <li class="list-item" data-target="sec-conteudo">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6"/></svg>
-            <span>Conteúdo</span><span class="count">4</span>
-          </li>
-          <li class="list-item" data-target="sec-superficies">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><rect x="5.5" y="5.5" width="5" height="5" rx="1"/></svg>
-            <span>Superfícies</span><span class="count">10</span>
-          </li>
-        </ul>
-        <div class="section-label side-h"><span>Estados da lista</span></div>
-        <ul class="list">
-          <li class="list-item"><span class="ellip">Item comum com nome comprido que corta no fim</span><span class="count">128</span></li>
-          <li class="list-item is-off"><span>Item desligado</span><span class="count">0</span></li>
-          <li class="list-item"><span>Com etiqueta</span><span class="tag">novo</span><span class="count">7</span></li>
-          <li class="list-item"><span>Com aviso</span><span class="tag tag-warn">2 avisos</span><span class="count">3</span></li>
-        </ul>
-      </div>
-      <div class="side-foot">
-        <button class="btn btn-primary" id="btn-wide" type="button">Ação principal</button>
-        <button class="icon-btn" id="btn-settings" type="button" aria-label="Configurações" title="Configurações">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M12.78 6.52 14.5 6.88v2.24l-1.72.36-.36.85.97 1.48-1.58 1.58-1.48-.97-.85.36-.36 1.72H6.88l-.36-1.72-.85-.36-1.48.97-1.58-1.58.97-1.48-.36-.85L1.5 9.12V6.88l1.72-.36.36-.85-.97-1.48 1.58-1.58 1.48.97.85-.36.36-1.72h2.24l.36 1.72.85.36 1.48-.97 1.58 1.58-.97 1.48z"/><circle cx="8" cy="8" r="2"/></svg>
-        </button>
-      </div>
-    </aside>
+  <div class="app compacto" id="app">
+    <header class="topo">
+      <span class="badge" id="fase" role="status">Desligado</span>
+      <button class="icon-btn" id="btn-config" type="button" aria-label="Configurações" title="Configurações">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M12.78 6.52 14.5 6.88v2.24l-1.72.36-.36.85.97 1.48-1.58 1.58-1.48-.97-.85.36-.36 1.72H6.88l-.36-1.72-.85-.36-1.48.97-1.58-1.58.97-1.48-.36-.85L1.5 9.12V6.88l1.72-.36.36-.85-.97-1.48 1.58-1.58 1.48.97.85-.36.36-1.72h2.24l.36 1.72.85.36 1.48-.97 1.58 1.58-.97 1.48z"/><circle cx="8" cy="8" r="2"/></svg>
+      </button>
+    </header>
 
     <main class="main">
-      <div class="main-scroll" id="main-scroll">
-        <div class="demo">
-          <header class="demo-hero">
-            <small class="section-label">Guia de estilo vivo</small>
-            <h1 class="display">Modelo App Tauri</h1>
-            <p class="muted">Todos os componentes do modelo, com o tema e o destaque atuais. A barra de título do Windows acima desta janela acompanha o tema: o fundo é <code>--surface</code>, o título é <code>--text</code>.</p>
-          </header>
+      <div class="main-scroll">
+        <div class="painel">
+          <section class="bloco" aria-labelledby="titulo-modelo">
+            <h1 class="display modelo-nome" id="titulo-modelo">Nenhum modelo ligado</h1>
+            <p class="muted modelo-origem" id="modelo-origem"></p>
 
-          <section class="demo-sec" id="sec-aparencia">
-            <h2 class="display">Aparência</h2>
-            <div class="demo-row" id="appearance-inline">
-              <div class="demo-item"><span class="section-label">Tema</span>
-                <div class="seg" data-set="theme"><button type="button" data-v="system">Sistema</button><button type="button" data-v="dark">Escuro</button><button type="button" data-v="light">Claro</button></div>
-              </div>
-              <div class="demo-item"><span class="section-label">Cor de destaque</span><div class="swatches" data-set="accent"></div></div>
-            </div>
-            <dl class="demo-readout" id="readout"></dl>
-          </section>
-
-          <section class="demo-sec" id="sec-tipografia">
-            <h2 class="display">Tipografia</h2>
-            <div class="demo-type">
-              <p class="display demo-t-xl">Título grande, Space Grotesk 26</p>
-              <p class="display demo-t-lg">Título de seção, Space Grotesk 20</p>
-              <p class="demo-t-md">Texto em destaque, Inter 15</p>
-              <p>Texto da interface, Inter 13. <span class="muted">Texto secundário (--muted).</span> <span class="demo-faint">Texto apagado (--faint).</span></p>
-              <p>Código em linha: <code>set_title_bar_colors</code> · <span class="mono">JetBrains Mono para caminhos: C:\Users\exemplo</span></p>
-              <p class="section-label">Rótulo de seção</p>
-            </div>
-          </section>
-
-          <section class="demo-sec" id="sec-botoes">
-            <h2 class="display">Botões</h2>
-            <div class="demo-row">
-              <button class="btn btn-primary" type="button">Primário</button>
-              <button class="btn" type="button">Padrão</button>
-              <button class="btn btn-ghost" type="button">Fantasma</button>
-              <button class="btn btn-danger" type="button">Perigo</button>
-              <button class="btn btn-danger btn-primary" type="button">Excluir</button>
-              <button class="btn" type="button" disabled>Desabilitado</button>
-              <button class="btn" type="button">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Com ícone
-              </button>
-            </div>
-            <div class="demo-row">
-              <button class="icon-btn" type="button" aria-label="Atualizar" title="Atualizar">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>
-              </button>
-              <button class="icon-btn" type="button" aria-label="Pasta" title="Pasta">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>
-              </button>
-            </div>
-          </section>
-
-          <section class="demo-sec" id="sec-campos">
-            <h2 class="display">Campos</h2>
-            <div class="demo-grid">
-              <label class="field">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
-                <input type="search" placeholder="Campo com ícone" aria-label="Campo com ícone">
-                <span class="kbd">Ctrl F</span>
-              </label>
-              <input class="input" type="text" placeholder="Campo simples" aria-label="Campo simples">
-              <input class="input mono" type="text" value="C:\build\cargo-target" aria-label="Caminho">
-            </div>
-            <div class="demo-row">
-              <label class="check"><input type="checkbox" checked> Caixa marcada</label>
-              <label class="check"><input type="checkbox"> Caixa desmarcada</label>
-              <label class="check"><input type="radio" name="demo-r" checked> Opção A</label>
-              <label class="check"><input type="radio" name="demo-r"> Opção B</label>
-            </div>
-          </section>
-
-          <section class="demo-sec" id="sec-selecao">
-            <h2 class="display">Seleção e selos</h2>
-            <div class="demo-row">
-              <div class="seg" id="demo-seg"><button type="button" aria-pressed="true">Dia</button><button type="button" aria-pressed="false">Semana</button><button type="button" aria-pressed="false">Mês</button></div>
-              <button type="button" class="chip is-on" data-toggle>Ligado</button>
-              <button type="button" class="chip" data-toggle>Desligado</button>
-              <div class="menu-anchor">
-                <button type="button" class="chip" id="menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="demo-menu">
-                  Menu <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
-                </button>
-                <div class="menu" id="demo-menu" hidden>
-                  <button type="button">Abrir</button>
-                  <button type="button">Renomear</button>
-                  <hr>
-                  <button type="button" class="btn-danger">Excluir</button>
-                </div>
+            <div class="note is-danger" id="nota-erro" hidden>
+              <p id="nota-erro-texto"></p>
+              <div class="nota-acoes">
+                <button class="btn btn-ghost" type="button" id="btn-log">Ver o log</button>
+                <button class="btn btn-ghost" type="button" id="btn-limpar">Fechar</button>
               </div>
             </div>
-            <div class="demo-row">
-              <span class="badge">Neutro</span>
-              <span class="badge" data-tone="accent">Destaque</span>
-              <span class="badge" data-tone="warn">Atenção</span>
-              <span class="badge" data-tone="danger">Erro</span>
-              <span class="tag">etiqueta</span>
-              <span class="tag tag-warn">aviso</span>
+            <div class="note is-warn" id="nota-config" hidden>
+              <p id="nota-config-texto"></p>
+              <div class="nota-acoes"><button class="btn" type="button" id="btn-configurar">Configurar</button></div>
+            </div>
+            <div class="note is-warn" id="nota-ram" hidden></div>
+
+            <label class="rotulo" for="sel-modelo">Modelo</label>
+            <select class="input" id="sel-modelo"></select>
+            <p class="muted dica" id="dica-modelo"></p>
+
+            <div class="acoes">
+              <button class="btn btn-primary" type="button" id="btn-ligar">Ligar</button>
+              <button class="btn" type="button" id="btn-chat" disabled>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>Abrir o chat
+              </button>
             </div>
           </section>
 
-          <section class="demo-sec" id="sec-conteudo">
-            <h2 class="display">Conteúdo</h2>
+          <section class="bloco" aria-label="Velocidade">
             <div class="stats">
-              <div><b>1.284</b><span>arquivos</span></div>
-              <div><b>36</b><span>pastas</span></div>
-              <div><b>2,4 GB</b><span>no total</span></div>
+              <div><b id="st-gen">–</b><span>tok/s gerando</span></div>
+              <div><b id="st-prompt">–</b><span>tok/s lendo</span></div>
+              <div><b id="st-srv">–</b><span>RAM do servidor</span></div>
             </div>
-            <div class="demo-progress">
-              <div class="demo-progress-h"><span>Copiando</span><span class="muted">62%</span></div>
-              <div class="progress"><i></i></div>
+          </section>
+
+          <section class="bloco" aria-labelledby="titulo-memoria">
+            <h2 class="section-label" id="titulo-memoria">Memória</h2>
+            <div class="medidor">
+              <div class="medidor-h"><span>RAM</span><span class="muted" id="ram-txt">–</span></div>
+              <div class="progress medidor-barra" id="ram-barra"><i></i><span class="marca marca-aviso" title="Aviso"></span><span class="marca marca-critico" title="Desliga"></span></div>
             </div>
-            <div class="demo-notes">
-              <div class="note">Aviso neutro, com o traço em --faint.</div>
-              <div class="note is-ok">Concluído, com o traço no destaque.</div>
-              <div class="note is-warn">Atenção: 2 arquivos foram pulados.</div>
-              <div class="note is-danger">Erro: a pasta de destino não existe.</div>
+            <div class="medidor" id="vram-bloco">
+              <div class="medidor-h"><span>VRAM</span><span class="muted" id="vram-txt">–</span></div>
+              <div class="progress medidor-barra" id="vram-barra"><i></i></div>
             </div>
-            <details class="disclosure" open>
-              <summary>Grupo recolhível <span class="count">3</span></summary>
-              <p>Conteúdo do grupo, em texto secundário.</p>
+            <details class="disclosure" id="maiores-bloco">
+              <summary>Quem mais ocupa a RAM</summary>
+              <ul class="maiores" id="maiores"></ul>
             </details>
           </section>
-
-          <section class="demo-sec" id="sec-superficies">
-            <h2 class="display">Superfícies e cores</h2>
-            <div class="demo-tokens" id="tokens"></div>
-          </section>
-        </div>
-      </div>
-
-      <div class="tools">
-        <div class="tool-group">
-          <button type="button" data-scroll="top" title="Voltar ao topo" aria-label="Voltar ao topo">
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 9.5 8 5.5l4 4"/></svg>
-          </button>
-          <button type="button" data-scroll="bottom" title="Ir ao fim" aria-label="Ir ao fim">
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg>
-          </button>
         </div>
       </div>
     </main>
-
-    <aside class="panel" aria-label="Detalhes">
-      <span class="badge" data-tone="accent">Painel</span>
-      <h2 class="display">Painel da direita</h2>
-      <p class="panel-desc">Mesma cor da moldura. A largura muda pela alça na divisa com o cartão; dois cliques voltam ao padrão.</p>
-      <div class="stats">
-        <div><b>12</b><span>itens</span></div>
-        <div><b>3</b><span>grupos</span></div>
-      </div>
-      <div class="panel-sec">
-        <span class="section-label">Ligações</span>
-        <button type="button" class="link-card"><span class="ellip">Primeiro item ligado</span><small>pasta</small></button>
-        <button type="button" class="link-card"><span class="ellip">Segundo item com nome maior</span><small>arquivo</small></button>
-        <div class="link-card is-missing"><span class="ellip">Item que não existe mais</span><small>ausente</small></div>
-      </div>
-      <div class="panel-sec">
-        <details class="disclosure">
-          <summary>Detalhes <span class="count">2</span></summary>
-          <p>Texto que só aparece ao abrir o grupo.</p>
-        </details>
-      </div>
-      <p class="panel-path">C:\Users\exemplo\AppData\Roaming\modelo-app-tauri\config.json</p>
-    </aside>
-    <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Largura do painel" tabindex="0" title="Arraste para mudar a largura do painel; dois cliques voltam ao padrão"></div>
   </div>
 
   <footer class="statusbar">
-    <span>Pronto</span>
-    <button type="button" class="st-btn" id="st-theme"></button>
-    <button type="button" class="st-btn is-warn">1 aviso</button>
-    <span class="st-right" id="st-version">modelo</span>
+    <span id="st-llama">llama.cpp</span>
+    <span id="st-porta"></span>
+    <span class="st-right" id="st-versao"></span>
   </footer>
 
-  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
-    <form method="dialog">
+  <dialog id="config" class="dialog dialog-wide" aria-labelledby="config-titulo">
+    <form method="dialog" id="form-config">
       <header>
-        <h2 id="settings-title" class="display">Configurações</h2>
-        <button class="icon-btn" value="close" aria-label="Fechar">
+        <h2 id="config-titulo" class="display">Configurações</h2>
+        <button class="icon-btn" value="cancel" formnovalidate aria-label="Fechar">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </header>
+
       <section>
-        <div class="section-label">Aparência</div>
+        <div class="section-label">llama.cpp</div>
+        <label class="rotulo" for="cfg-pasta_llama">Pasta do llama.cpp</label>
+        <div class="linha-pasta">
+          <input class="input mono" id="cfg-pasta_llama" data-cfg="pasta_llama" type="text" spellcheck="false">
+          <button class="btn" type="button" data-procurar="pasta_llama">Procurar</button>
+        </div>
+        <p class="muted dica">Com o <code>llama-server.exe</code> direto, ou com uma subpasta por versão (<code>b12977</code>): o app usa a mais nova.</p>
+        <label class="rotulo" for="cfg-pasta_modelos">Pasta dos modelos</label>
+        <div class="linha-pasta">
+          <input class="input mono" id="cfg-pasta_modelos" data-cfg="pasta_modelos" type="text" spellcheck="false" placeholder="models dentro da pasta do llama.cpp">
+          <button class="btn" type="button" data-procurar="pasta_modelos">Procurar</button>
+        </div>
+        <label class="rotulo" for="cfg-modelo_padrao">Modelo padrão (o "Ligar" da bandeja)</label>
+        <select class="input" id="cfg-modelo_padrao" data-cfg="modelo_padrao"></select>
+      </section>
+
+      <section>
+        <div class="section-label">Servidor</div>
+        <div class="grade">
+          <label class="campo"><span>Contexto (tokens)</span><input class="input" data-cfg="contexto" type="number" min="512" max="262144" step="512"></label>
+          <label class="campo"><span>Porta</span><input class="input" data-cfg="porta" type="number" min="1024" max="65535"></label>
+          <label class="campo"><span>Cache de prompt (MiB)</span><input class="input" data-cfg="cache_ram_mib" type="number" min="0" max="65536" step="256"></label>
+          <label class="campo"><span>Threads</span><input class="input" data-cfg="threads" type="number" min="1" max="256"></label>
+          <label class="campo campo-largo"><span>Limite de raciocínio (tokens; -1 sem limite, 0 desliga)</span><input class="input" data-cfg="orcamento_raciocinio" type="number" min="-1" step="500"></label>
+        </div>
+        <p class="muted dica">Mais cache de prompt deixa a conversa longa mais rápida, mas ocupa mais RAM. O padrão do llama-server (8192 MiB) fez o processo crescer ~6,5 GiB numa bateria de testes.</p>
+      </section>
+
+      <section>
+        <div class="section-label">Proteção de memória (GiB)</div>
+        <div class="grade grade-3">
+          <label class="campo"><span>Margem ao ligar</span><input class="input" data-cfg="margem_gib" type="number" min="0" max="64" step="0.5"></label>
+          <label class="campo"><span>Avisa abaixo de</span><input class="input" data-cfg="aviso_gib" type="number" min="0.5" max="64" step="0.5"></label>
+          <label class="campo"><span>Desliga abaixo de</span><input class="input" data-cfg="critico_gib" type="number" min="0.5" max="64" step="0.5"></label>
+        </div>
+        <p class="muted dica">Ao ligar, o modelo (arquivo + contexto) tem de caber na RAM livre mais a VRAM livre, deixando a margem sobrando. Com o servidor ligado, a vigia olha a RAM disponível do PC inteiro.</p>
+      </section>
+
+      <section>
+        <div class="section-label">Sistema e aparência</div>
+        <label class="check linha-check"><input type="checkbox" id="cfg-autostart"> Abrir com o Windows (só na bandeja)</label>
         <div class="row"><span>Tema</span>
           <div class="seg" data-set="theme"><button type="button" data-v="system">Sistema</button><button type="button" data-v="dark">Escuro</button><button type="button" data-v="light">Claro</button></div>
         </div>
         <div class="row"><span>Cor de destaque</span><div class="swatches" data-set="accent"></div></div>
       </section>
-      <p class="dialog-note">Salvo no navegador do app (localStorage).</p>
-    </form>
-  </dialog>
 
-  <dialog id="wide" class="dialog dialog-wide" aria-labelledby="wide-title">
-    <form method="dialog">
-      <header>
-        <h2 id="wide-title" class="display">Diálogo largo</h2>
-        <button class="icon-btn" value="close" aria-label="Fechar">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-        </button>
-      </header>
-      <section id="wide-body"></section>
       <div class="dialog-foot">
-        <span>Cabeçalho e rodapé ficam presos ao rolar.</span>
-        <button class="btn btn-ghost" value="cancel">Cancelar</button>
-        <button class="btn btn-primary" value="ok">Confirmar</button>
+        <span id="config-msg"></span>
+        <button class="btn btn-ghost" value="cancel" formnovalidate>Cancelar</button>
+        <button class="btn btn-primary" value="ok" id="btn-salvar">Salvar</button>
       </div>
     </form>
   </dialog>

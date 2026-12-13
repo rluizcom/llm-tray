@@ -1,0 +1,647 @@
+//! O llama-server como processo filho: achar o executável, conferir a margem de memória, ligar com as
+//! opções que economizam memória, ler o log (pronto, tok/s, erro) e desligar. Também adota um servidor
+//! ligado por fora (os scripts antigos), que passa a ser vigiado.
+
+use crate::config::Config;
+use crate::memoria::{self, Processo, Ram, Vram, GIB, SEM_JANELA};
+use serde::Serialize;
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+
+/// Quanto o modelo ocupa além do arquivo com 16k de contexto (medido no Gemma 26B IQ3_M, guia llms-locais).
+const EXTRA_16K_GIB: f64 = 1.7;
+/// Tempo máximo para o servidor ficar pronto.
+const LIMITE_LIGAR: Duration = Duration::from_secs(180);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fase {
+    Desligado,
+    Ligando,
+    Ligado,
+    Erro,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Estado {
+    pub fase: Fase,
+    pub modelo: Option<String>,
+    pub pid: Option<u32>,
+    /// Ligado por fora do app (scripts): sem log, então sem tok/s.
+    pub adotado: bool,
+    pub tok_s: Option<f64>,
+    pub prompt_tok_s: Option<f64>,
+    pub erro: Option<String>,
+    /// A vigia já avisou desta queda de RAM (volta a avisar depois que a RAM sobe).
+    pub avisou: bool,
+    #[serde(skip)]
+    pub desligando: bool,
+    /// Abrir o chat no navegador assim que o servidor ficar pronto (--ligar --chat).
+    #[serde(skip)]
+    pub abrir_chat: bool,
+}
+
+impl Default for Estado {
+    fn default() -> Self {
+        Self {
+            fase: Fase::Desligado,
+            modelo: None,
+            pid: None,
+            adotado: false,
+            tok_s: None,
+            prompt_tok_s: None,
+            erro: None,
+            avisou: false,
+            desligando: false,
+            abrir_chat: false,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Cache {
+    vram: Option<(Instant, Option<Vram>)>,
+    maiores: Option<(Instant, Vec<Processo>)>,
+}
+
+/// Estado compartilhado do app, guardado pelo Tauri (`app.state::<Nucleo>()`).
+pub struct Nucleo {
+    pub cfg: Mutex<Config>,
+    pub cfg_arquivo: PathBuf,
+    pub log: PathBuf,
+    pub estado: Mutex<Estado>,
+    cache: Mutex<Cache>,
+    /// Job Object com "matar ao fechar": se o app cair, o servidor cai junto e não fica sem vigia.
+    job: usize,
+}
+
+impl Nucleo {
+    pub fn novo(cfg_arquivo: PathBuf, log: PathBuf) -> Self {
+        let cfg = Config::carregar(&cfg_arquivo).normalizar();
+        Self {
+            cfg: Mutex::new(cfg),
+            cfg_arquivo,
+            log,
+            estado: Mutex::new(Estado::default()),
+            cache: Mutex::new(Cache::default()),
+            job: criar_job(),
+        }
+    }
+
+    pub fn config(&self) -> Config {
+        self.cfg.lock().unwrap().clone()
+    }
+
+    pub fn estado(&self) -> Estado {
+        self.estado.lock().unwrap().clone()
+    }
+
+    /// VRAM com cache de 5 s: o nvidia-smi abre um processo a cada leitura.
+    pub fn vram(&self) -> Option<Vram> {
+        let mut c = self.cache.lock().unwrap();
+        if let Some((t, v)) = c.vram {
+            if t.elapsed() < Duration::from_secs(5) {
+                return v;
+            }
+        }
+        let v = memoria::vram();
+        c.vram = Some((Instant::now(), v));
+        v
+    }
+
+    pub fn maiores(&self) -> Vec<Processo> {
+        let mut c = self.cache.lock().unwrap();
+        if let Some((t, v)) = &c.maiores {
+            if t.elapsed() < Duration::from_secs(5) {
+                return v.clone();
+            }
+        }
+        let v = memoria::maiores_processos(5);
+        c.maiores = Some((Instant::now(), v.clone()));
+        v
+    }
+}
+
+// ---------- Executável e modelos ----------
+
+/// llama-server.exe e o nome da versão. Aceita a pasta com o exe direto ou com uma subpasta por
+/// build (b12977, b13001...), e usa a mais nova.
+pub fn achar_exe(pasta: &str) -> Result<(PathBuf, String), String> {
+    if pasta.is_empty() {
+        return Err("Escolha a pasta do llama.cpp nas configurações.".into());
+    }
+    let raiz = Path::new(pasta);
+    let direto = raiz.join("llama-server.exe");
+    if direto.is_file() {
+        return Ok((direto, nome_pasta(raiz)));
+    }
+    let mut versoes: Vec<(u64, PathBuf)> = std::fs::read_dir(raiz)
+        .map_err(|_| format!("A pasta do llama.cpp não existe: {pasta}"))?
+        .flatten()
+        .filter_map(|e| {
+            let nome = e.file_name().to_string_lossy().to_string();
+            let n = nome.strip_prefix('b')?.parse::<u64>().ok()?;
+            let exe = e.path().join("llama-server.exe");
+            exe.is_file().then_some((n, exe))
+        })
+        .collect();
+    versoes.sort_by_key(|v| v.0);
+    versoes
+        .pop()
+        .map(|(n, exe)| (exe, format!("b{n}")))
+        .ok_or_else(|| format!("Nenhum llama-server.exe em {pasta} (nem numa subpasta b<build>)."))
+}
+
+fn nome_pasta(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Modelo {
+    pub caminho: String,
+    pub nome: String,
+    /// Pasta relativa à pasta de modelos (publicador\repo).
+    pub origem: String,
+    pub bytes: u64,
+    pub estimativa_gib: f64,
+}
+
+/// GGUFs da pasta de modelos, com subpastas (até 4 níveis). O mmproj (visão) não é modelo para carregar sozinho.
+pub fn listar_modelos(cfg: &Config) -> Vec<Modelo> {
+    let Some(raiz) = cfg.modelos() else { return Vec::new() };
+    let mut lista = Vec::new();
+    juntar_gguf(&raiz, &raiz, 0, cfg.contexto, &mut lista);
+    lista.sort_by(|a, b| a.nome.to_lowercase().cmp(&b.nome.to_lowercase()));
+    lista
+}
+
+fn juntar_gguf(raiz: &Path, dir: &Path, nivel: u32, contexto: u32, lista: &mut Vec<Modelo>) {
+    let Ok(itens) = std::fs::read_dir(dir) else { return };
+    for e in itens.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if nivel < 4 {
+                juntar_gguf(raiz, &p, nivel + 1, contexto, lista);
+            }
+            continue;
+        }
+        let nome = e.file_name().to_string_lossy().to_string();
+        let Some(base) = nome.strip_suffix(".gguf") else { continue };
+        if base.to_lowercase().contains("mmproj") {
+            continue;
+        }
+        let bytes = e.metadata().map(|m| m.len()).unwrap_or(0);
+        let origem = p
+            .parent()
+            .and_then(|pai| pai.strip_prefix(raiz).ok())
+            .map(|r| r.to_string_lossy().to_string())
+            .unwrap_or_default();
+        lista.push(Modelo {
+            caminho: p.to_string_lossy().to_string(),
+            nome: base.to_string(),
+            origem,
+            bytes,
+            estimativa_gib: estimativa_gib(bytes, contexto),
+        });
+    }
+}
+
+/// Memória que o modelo ocupa, entre RAM e VRAM: o arquivo mais o contexto. Contexto maior que 16k
+/// aumenta a parte extra na proporção; menor não diminui, para não prometer folga que não foi medida.
+pub fn estimativa_gib(bytes: u64, contexto: u32) -> f64 {
+    bytes as f64 / GIB + EXTRA_16K_GIB * (contexto as f64 / 16384.0).max(1.0)
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Margem {
+    pub precisa_gib: f64,
+    pub ram_livre_gib: f64,
+    pub vram_livre_gib: f64,
+    /// RAM livre + VRAM livre - margem: o que dá para carregar com folga.
+    pub cabe_gib: f64,
+    pub ok: bool,
+}
+
+pub fn margem(nucleo: &Nucleo, cfg: &Config, bytes: u64) -> Margem {
+    let ram = memoria::ram();
+    let vram_livre = nucleo
+        .vram()
+        .map(|v| v.total_mib.saturating_sub(v.usada_mib) as f64 / 1024.0)
+        .unwrap_or(0.0);
+    let ram_livre = ram.disponivel as f64 / GIB;
+    let precisa = estimativa_gib(bytes, cfg.contexto);
+    let cabe = ram_livre + vram_livre - cfg.margem_gib;
+    Margem { precisa_gib: precisa, ram_livre_gib: ram_livre, vram_livre_gib: vram_livre, cabe_gib: cabe, ok: precisa <= cabe }
+}
+
+// ---------- Ligar e desligar ----------
+
+/// Liga o servidor com o modelo dado (ou o padrão). Roda fora da thread principal: a pergunta da
+/// margem é um diálogo que bloqueia até a resposta.
+pub fn ligar(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(msg) = ligar_agora(&app, modelo, abrir_chat) {
+            if !msg.is_empty() {
+                let n = app.state::<Nucleo>();
+                {
+                    let mut e = n.estado.lock().unwrap();
+                    if e.fase == Fase::Desligado || e.fase == Fase::Erro {
+                        e.fase = Fase::Erro;
+                        e.erro = Some(msg.clone());
+                    }
+                }
+                crate::mudou(&app);
+                crate::avisar(&app, &msg, true);
+            }
+        }
+    });
+}
+
+fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Result<(), String> {
+    let n = app.state::<Nucleo>();
+    let cfg = n.config();
+    {
+        // Já ligado: um modelo por vez. O pedido de chat vale para o servidor que já está lá.
+        let mut e = n.estado.lock().unwrap();
+        match e.fase {
+            Fase::Ligado => {
+                drop(e);
+                if abrir_chat {
+                    crate::abrir_chat(app);
+                }
+                return Ok(());
+            }
+            Fase::Ligando => {
+                e.abrir_chat |= abrir_chat;
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+    let modelo = modelo.filter(|m| !m.is_empty()).unwrap_or_else(|| cfg.modelo_padrao.clone());
+    if modelo.is_empty() {
+        return Err("Escolha o modelo padrão nas configurações.".into());
+    }
+    let arquivo = Path::new(&modelo);
+    let bytes = std::fs::metadata(arquivo).map_err(|_| format!("Modelo não encontrado:\n{modelo}"))?.len();
+    let (exe, _) = achar_exe(&cfg.pasta_llama)?;
+
+    let m = margem(&n, &cfg, bytes);
+    if !m.ok {
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+        let texto = format!(
+            "Pouca memória para carregar o modelo com folga.\n\nPrecisa: ~{} GiB\nLivre: {} GiB de RAM + {} GiB de VRAM, menos {} GiB de margem = {} GiB\n\nFeche alguma coisa (o navegador pesa) e tente de novo. Carregar mesmo assim pode travar o PC.",
+            memoria::num(m.precisa_gib),
+            memoria::num(m.ram_livre_gib),
+            memoria::num(m.vram_livre_gib),
+            memoria::num(cfg.margem_gib),
+            memoria::num(m.cabe_gib)
+        );
+        let sim = app
+            .dialog()
+            .message(texto)
+            .title("LLM Tray")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Carregar mesmo assim".into(), "Cancelar".into()))
+            .blocking_show();
+        if !sim {
+            return Err(String::new());
+        }
+    }
+
+    let mut args: Vec<String> = vec![
+        "--model".into(), modelo.clone(),
+        "--host".into(), "127.0.0.1".into(),
+        "--port".into(), cfg.porta.to_string(),
+        "--jinja".into(),
+        "-c".into(), cfg.contexto.to_string(),
+        "-np".into(), "1".into(),
+        // Sem mmap e sem mlock: RAM estável desde a carga e nada preso que o Windows não consiga liberar
+        "--load-mode".into(), "none".into(),
+        "--fit".into(), "on".into(),
+        "--fit-target".into(), "512".into(),
+        "--threads".into(), cfg.threads.to_string(),
+        "--flash-attn".into(), "auto".into(),
+        "--cache-ram".into(), cfg.cache_ram_mib.to_string(),
+    ];
+    if cfg.orcamento_raciocinio >= 0 {
+        args.extend([
+            "--reasoning-budget".into(), cfg.orcamento_raciocinio.to_string(),
+            "--reasoning-budget-message".into(), "Thinking budget reached. Write the complete final answer now.".into(),
+        ]);
+    }
+
+    if let Some(pai) = n.log.parent() {
+        let _ = std::fs::create_dir_all(pai);
+    }
+    let mut filho = Command::new(&exe)
+        .args(&args)
+        .current_dir(exe.parent().unwrap_or(Path::new(".")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .creation_flags(SEM_JANELA)
+        .spawn()
+        .map_err(|e| format!("Não foi possível iniciar o llama-server: {e}"))?;
+    let pid = filho.id();
+    {
+        use std::os::windows::io::AsRawHandle;
+        prender_no_job(n.job, filho.as_raw_handle() as usize);
+    }
+    {
+        let mut e = n.estado.lock().unwrap();
+        *e = Estado { fase: Fase::Ligando, modelo: Some(modelo), pid: Some(pid), abrir_chat, ..Estado::default() };
+    }
+    crate::mudou(app);
+
+    let stderr = filho.stderr.take().expect("stderr com pipe");
+    let log = n.log.clone();
+    let app_leitor = app.clone();
+    let leitor = std::thread::spawn(move || ler_log(&app_leitor, pid, stderr, &log));
+
+    // Espera o processo sair e o leitor terminar (ele guarda o fim do log para a mensagem de erro)
+    let app_fim = app.clone();
+    std::thread::spawn(move || {
+        let _ = filho.wait();
+        let _ = leitor.join();
+        terminou(&app_fim, pid);
+    });
+
+    // Se não ficar pronto no prazo, derruba
+    let app_prazo = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(LIMITE_LIGAR);
+        let n = app_prazo.state::<Nucleo>();
+        let travado = {
+            let e = n.estado.lock().unwrap();
+            e.fase == Fase::Ligando && e.pid == Some(pid)
+        };
+        if travado {
+            {
+                let mut e = n.estado.lock().unwrap();
+                e.erro = Some(format!("O llama-server não ficou pronto em {} s.", LIMITE_LIGAR.as_secs()));
+            }
+            memoria::encerrar(pid);
+        }
+    });
+    Ok(())
+}
+
+/// Lê o stderr do servidor: grava no log, marca "pronto" e guarda a velocidade da última resposta.
+fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path) {
+    let mut arquivo = std::fs::File::create(log).ok();
+    let mut ultimas: VecDeque<String> = VecDeque::new();
+    let leitor = BufReader::new(stderr);
+    for linha in leitor.split(b'\n').map_while(Result::ok) {
+        let linha = String::from_utf8_lossy(&linha).trim_end().to_string();
+        if let Some(f) = arquivo.as_mut() {
+            let _ = writeln!(f, "{linha}");
+        }
+        let n = app.state::<Nucleo>();
+        let mut avisar = false;
+        let mut chat = false;
+        {
+            let mut e = n.estado.lock().unwrap();
+            if e.pid != Some(pid) {
+                break;
+            }
+            if e.fase == Fase::Ligando && linha.contains("listening on") {
+                e.fase = Fase::Ligado;
+                chat = std::mem::take(&mut e.abrir_chat);
+                avisar = true;
+            } else if let Some(v) = tokens_por_segundo(&linha) {
+                if linha.contains("prompt eval time") {
+                    e.prompt_tok_s = Some(v);
+                } else if linha.contains("eval time") {
+                    e.tok_s = Some(v);
+                    avisar = true;
+                }
+            }
+        }
+        if avisar {
+            crate::mudou(app);
+        }
+        if chat {
+            crate::abrir_chat(app);
+        }
+        if ultimas.len() == 6 {
+            ultimas.pop_front();
+        }
+        ultimas.push_back(linha);
+    }
+    // Guarda o fim do log para explicar um erro de carga
+    let n = app.state::<Nucleo>();
+    let mut e = n.estado.lock().unwrap();
+    if e.pid == Some(pid) && e.fase == Fase::Ligando && e.erro.is_none() {
+        let fim: Vec<String> = ultimas.into_iter().filter(|l| !l.trim().is_empty()).collect();
+        e.erro = Some(format!("O llama-server fechou ao carregar.\n\n{}", fim.join("\n")));
+    }
+}
+
+/// Velocidade das linhas de tempo do llama-server: "... (48.79 ms per token, 20.49 tokens per second)".
+pub fn tokens_por_segundo(linha: &str) -> Option<f64> {
+    let i = linha.find("tokens per second")?;
+    let antes = linha[..i].trim_end();
+    antes.rsplit([' ', ',', '(']).find(|s| !s.is_empty())?.parse().ok()
+}
+
+/// O processo saiu (desligado, caiu ou não subiu).
+fn terminou(app: &AppHandle, pid: u32) {
+    let n = app.state::<Nucleo>();
+    {
+        let mut e = n.estado.lock().unwrap();
+        if e.pid != Some(pid) {
+            return;
+        }
+        let de_proposito = e.desligando;
+        let carregando = e.fase == Fase::Ligando;
+        if !de_proposito && (carregando || e.erro.is_some()) {
+            e.fase = Fase::Erro;
+            if e.erro.is_none() {
+                e.erro = Some("O llama-server fechou ao carregar.".into());
+            }
+        } else if !de_proposito {
+            e.fase = Fase::Erro;
+            e.erro = Some("O llama-server fechou sozinho.".into());
+        } else {
+            *e = Estado::default();
+        }
+        e.pid = None;
+    }
+    crate::mudou(app);
+}
+
+/// Desliga o servidor, do app ou adotado.
+pub fn desligar(app: &AppHandle) {
+    // App recém-aberto com --desligar: a vigia ainda não adotou o servidor ligado por fora
+    adotar_existente(app);
+    let n = app.state::<Nucleo>();
+    let (pid, adotado) = {
+        let mut e = n.estado.lock().unwrap();
+        e.desligando = true;
+        (e.pid, e.adotado)
+    };
+    if let Some(pid) = pid {
+        memoria::encerrar(pid);
+    }
+    if adotado || pid.is_none() {
+        // Sem thread esperando o processo: o estado volta aqui mesmo
+        *n.estado.lock().unwrap() = Estado::default();
+    }
+    crate::mudou(app);
+}
+
+/// Limpa um erro mostrado (volta a "desligado").
+pub fn limpar_erro(app: &AppHandle) {
+    let n = app.state::<Nucleo>();
+    {
+        let mut e = n.estado.lock().unwrap();
+        if e.fase == Fase::Erro {
+            *e = Estado::default();
+        }
+    }
+    crate::mudou(app);
+}
+
+// ---------- Servidor ligado por fora ----------
+
+/// Procura um llama-server da pasta configurada que o app não ligou e passa a vigiá-lo.
+pub fn adotar_existente(app: &AppHandle) {
+    let n = app.state::<Nucleo>();
+    let cfg = n.config();
+    if cfg.pasta_llama.is_empty() {
+        return;
+    }
+    {
+        let e = n.estado.lock().unwrap();
+        if e.fase != Fase::Desligado {
+            return;
+        }
+    }
+    let raiz = cfg.pasta_llama.to_lowercase();
+    let achado = memoria::processos()
+        .into_iter()
+        .filter(|(_, nome)| nome.eq_ignore_ascii_case("llama-server"))
+        .find(|(pid, _)| memoria::caminho(*pid).is_some_and(|c| c.to_lowercase().starts_with(&raiz)));
+    let Some((pid, _)) = achado else { return };
+    // Enquanto carrega, a API não responde: fica "ligando" até a sondagem achar o modelo
+    let modelo = modelo_do_servidor(cfg.porta);
+    let fase = if modelo.is_some() { Fase::Ligado } else { Fase::Ligando };
+    {
+        let mut e = n.estado.lock().unwrap();
+        if e.fase != Fase::Desligado {
+            return;
+        }
+        *e = Estado { fase, modelo, pid: Some(pid), adotado: true, ..Estado::default() };
+    }
+    crate::mudou(app);
+}
+
+/// Servidor adotado ainda carregando: pergunta de novo pelo modelo, que só aparece quando ele fica pronto.
+pub fn sondar_adotado(app: &AppHandle) {
+    let n = app.state::<Nucleo>();
+    let porta = n.config().porta;
+    {
+        let e = n.estado.lock().unwrap();
+        if !e.adotado || e.fase != Fase::Ligando {
+            return;
+        }
+    }
+    let Some(modelo) = modelo_do_servidor(porta) else { return };
+    {
+        let mut e = n.estado.lock().unwrap();
+        if !e.adotado || e.fase != Fase::Ligando {
+            return;
+        }
+        e.modelo = Some(modelo);
+        e.fase = Fase::Ligado;
+    }
+    crate::mudou(app);
+}
+
+/// Nome do modelo pela API do servidor (/v1/models), para o servidor adotado.
+fn modelo_do_servidor(porta: u16) -> Option<String> {
+    let corpo = http_get(porta, "/v1/models")?;
+    let v: serde_json::Value = serde_json::from_str(&corpo).ok()?;
+    v["data"][0]["id"].as_str().or_else(|| v["models"][0]["model"].as_str()).map(String::from)
+}
+
+fn http_get(porta: u16, caminho: &str) -> Option<String> {
+    let end = std::net::SocketAddr::from(([127, 0, 0, 1], porta));
+    let mut s = std::net::TcpStream::connect_timeout(&end, Duration::from_millis(800)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    write!(s, "GET {caminho} HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").ok()?;
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).ok()?;
+    let (cab, corpo) = resp.split_once("\r\n\r\n")?;
+    cab.starts_with("HTTP/1.1 200").then(|| corpo.to_string()).or_else(|| cab.starts_with("HTTP/1.0 200").then(|| corpo.to_string()))
+}
+
+/// RAM do servidor (working set), se ligado.
+pub fn ram_servidor(e: &Estado) -> Option<u64> {
+    e.pid.and_then(memoria::working_set)
+}
+
+pub fn ram_agora() -> Ram {
+    memoria::ram()
+}
+
+// ---------- Job Object ----------
+
+fn criar_job() -> usize {
+    use windows_sys::Win32::System::JobObjects::{
+        CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return 0;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        job as usize
+    }
+}
+
+fn prender_no_job(job: usize, processo: usize) {
+    use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+    if job != 0 {
+        unsafe { AssignProcessToJobObject(job as _, processo as _) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn le_velocidade_das_linhas_de_tempo() {
+        let gen = "0.24.210.698 I slot print_timing: id  0 | task 0 |        eval time =    5318.55 ms /   110 tokens (   48.79 ms per token,    20.49 tokens per second)";
+        let pre = "0.24.210.692 I slot print_timing: id  0 | task 0 | prompt eval time =     599.18 ms /    21 tokens (   28.53 ms per token,    35.05 tokens per second)";
+        assert_eq!(tokens_por_segundo(gen), Some(20.49));
+        assert_eq!(tokens_por_segundo(pre), Some(35.05));
+        assert_eq!(tokens_por_segundo("listening on http://127.0.0.1:8089"), None);
+    }
+
+    #[test]
+    fn estimativa_cresce_so_acima_de_16k() {
+        let g = GIB as u64;
+        assert!((estimativa_gib(10 * g, 16384) - 11.7).abs() < 1e-9);
+        assert!((estimativa_gib(10 * g, 8192) - 11.7).abs() < 1e-9);
+        assert!((estimativa_gib(10 * g, 32768) - 13.4).abs() < 1e-9);
+    }
+}

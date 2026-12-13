@@ -1,0 +1,68 @@
+/* Janela compacta do LLM Tray: moldura com a marca no topo e um cartão só. Depende de tokens, components e app. */
+
+.app.compacto {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0 var(--sp-2);
+}
+
+/* Topo da moldura: o estado à esquerda e as configurações à direita (o nome já está na barra de título) */
+.topo { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 4px 4px 10px 6px; }
+
+.painel { display: grid; gap: var(--sp-5); padding: 20px 20px 24px; }
+.bloco { display: grid; gap: var(--sp-2); min-width: 0; }
+.modelo-nome { margin: 2px 0 0; font-size: var(--fs-lg); line-height: 1.2; overflow-wrap: anywhere; }
+.modelo-origem { margin: 0; font: var(--fs-xs) var(--font-family-3); overflow-wrap: anywhere; }
+.modelo-origem:empty { display: none; }
+
+.rotulo { margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.dica { margin: 0; font-size: var(--fs-xs); }
+.dica:empty { display: none; }
+.dica.is-warn { color: var(--warn); }
+
+select.input { padding-right: 6px; cursor: pointer; }
+select.input option { background: var(--surface); color: var(--text); }
+
+.acoes { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.acoes .btn { flex: 1; justify-content: center; }
+
+.note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.nota-acoes { display: flex; gap: var(--sp-2); margin-top: 6px; }
+.nota-acoes .btn { height: 26px; }
+#nota-erro-texto { font-size: var(--fs-xs); }
+#nota-erro-texto::first-line { font-size: var(--fs-sm); font-weight: 600; }
+
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stats b { font-size: var(--fs-md); }
+.stats span { font-size: var(--fs-xs); }
+
+/* Medidor de memória: as marcas mostram onde a vigia avisa e onde desliga */
+.medidor { display: grid; gap: 5px; }
+.medidor-h { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.medidor-barra { position: relative; height: 8px; border-radius: 4px; overflow: visible; }
+.medidor-barra i { border-radius: 4px; }
+.medidor-barra[data-nivel="aviso"] i { background: var(--warn); }
+.medidor-barra[data-nivel="critico"] i { background: var(--danger); }
+.marca { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--muted); }
+.marca-critico { background: var(--danger); }
+
+.maiores { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-sm); }
+.maiores li { display: flex; gap: var(--sp-2); padding: 3px 0; }
+.maiores li span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Configurações */
+.dialog section .section-label { margin-bottom: 4px; }
+.linha-pasta { display: flex; gap: var(--sp-2); }
+.linha-pasta .input { flex: 1; font-size: var(--fs-sm); }
+.grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--sp-3); margin: 6px 0 8px; }
+.grade-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.campo { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+.campo-largo { grid-column: 1 / -1; }
+.linha-check { margin: 6px 0 4px; }
+#config-msg.is-erro { color: var(--danger); }
+
+@media (forced-colors: active) {
+  .medidor-barra i, .marca { forced-color-adjust: none; }
+  .marca { background: CanvasText; }
+  .medidor-barra[data-nivel] i { background: Highlight; }
+}
