@@ -201,8 +201,12 @@ async function abrirConfig() {
 
 $$('[data-procurar]').forEach((b) => b.addEventListener('click', async () => {
   const campo = $(`#cfg-${b.dataset.procurar}`);
-  const titulo = b.dataset.procurar === 'pasta_llama' ? 'Pasta do llama.cpp' : 'Pasta dos modelos';
-  const pasta = await api.escolherPasta(titulo, campo.value || null).catch(() => null);
+  const llama = b.dataset.procurar === 'pasta_llama';
+  const titulo = llama ? 'Pasta do llama.cpp' : 'Pasta dos modelos';
+  // Pasta dos modelos vazia: começa onde o app procura por padrão (models dentro da pasta do llama.cpp)
+  const base = $('#cfg-pasta_llama').value.trim();
+  const inicio = campo.value || (!llama && base ? `${base}\\models` : null);
+  const pasta = await api.escolherPasta(titulo, inicio).catch(() => null);
   if (pasta) campo.value = pasta;
 }));
 

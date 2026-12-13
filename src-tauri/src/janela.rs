@@ -14,7 +14,7 @@ pub fn abrir(app: &AppHandle) {
     }
     let criada = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("LLM Tray")
-        .inner_size(440.0, 660.0)
+        .inner_size(440.0, 720.0)
         .min_inner_size(400.0, 540.0)
         .center()
         // Nasce oculta e aparece na primeira pintura da barra (set_title_bar_colors): sem clarão

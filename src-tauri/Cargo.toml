@@ -19,12 +19,11 @@ tauri-build = { version = "2.6.3", features = [] }
 tauri = { version = "2.11.6", features = ["tray-icon", "image-png"] }
 tauri-plugin-window-state = "2.5.0"
 tauri-plugin-single-instance = "2"
-tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-# API do Windows: barra de título (DWM), memória, processos, Job Object e abrir URL.
+# API do Windows: barra de título (DWM), memória, processos, Job Object, abrir URL e a chave Run.
 # A mesma versão que o Tauri já usa, para não compilar duas.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
@@ -33,6 +32,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Security",
     "Win32_System_SystemInformation",
     "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_JobObjects",
     "Win32_System_Diagnostics_ToolHelp",

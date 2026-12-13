@@ -67,10 +67,30 @@ pub fn atualizar(app: &AppHandle) {
 
 fn nome_curto(caminho: &str) -> String {
     let nome = Path::new(caminho).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    if nome.chars().count() > 48 {
-        format!("{}…", nome.chars().take(47).collect::<String>())
-    } else {
-        nome
+    encurtar(&nome, 48)
+}
+
+/// Corta no meio: o começo diz o modelo e o fim diz a quantização (IQ3_M, Q4_K...), que é o que diferencia.
+fn encurtar(nome: &str, max: usize) -> String {
+    let letras: Vec<char> = nome.chars().collect();
+    if letras.len() <= max {
+        return nome.to_string();
+    }
+    let fim = max / 3;
+    let inicio = max - fim - 1;
+    format!("{}…{}", letras[..inicio].iter().collect::<String>(), letras[letras.len() - fim..].iter().collect::<String>())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn encurta_no_meio_mantendo_a_quantizacao() {
+        let n = "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated.i1-IQ3_M";
+        let c = super::encurtar(n, 48);
+        assert_eq!(c.chars().count(), 48);
+        assert!(c.starts_with("Huihui-gemma-4-26B"));
+        assert!(c.ends_with("i1-IQ3_M"));
+        assert_eq!(super::encurtar("curto", 48), "curto");
     }
 }
 

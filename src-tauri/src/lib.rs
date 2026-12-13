@@ -1,3 +1,4 @@
+mod autostart;
 mod bandeja;
 mod config;
 mod janela;
@@ -10,12 +11,11 @@ use memoria::{Processo, Ram, Vram};
 use serde::Serialize;
 use servidor::{Estado, Modelo, Nucleo};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
-use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_window_state::StateFlags;
 
 /// Argumento do "abrir com o Windows": abre só na bandeja.
-const ARG_AUTOSTART: &str = "--autostart";
+pub const ARG_AUTOSTART: &str = "--autostart";
 
 /// Comandos de linha, para atalhos e scripts (valem também com o app já aberto):
 ///   --ligar [arquivo.gguf]   liga o modelo dado ou o padrão
@@ -43,6 +43,8 @@ fn comandos(app: &AppHandle, args: &[String]) -> bool {
 
 /// Algo mudou no estado do servidor: avisa a janela e refaz a bandeja.
 pub fn mudou(app: &AppHandle) {
+    // VRAM e processos mudam junto com o servidor: sem isso, a janela mostraria os números de antes por até 5 s
+    app.state::<Nucleo>().limpar_cache();
     let _ = app.emit("estado", ());
     let a = app.clone();
     let _ = app.run_on_main_thread(move || bandeja::atualizar(&a));
@@ -173,8 +175,9 @@ fn abrir_log(app: AppHandle) {
 }
 
 #[tauri::command]
-async fn escolher_pasta(app: AppHandle, titulo: String, atual: Option<String>) -> Option<String> {
-    let mut d = app.dialog().file().set_title(titulo);
+async fn escolher_pasta(window: tauri::WebviewWindow, titulo: String, atual: Option<String>) -> Option<String> {
+    // Com a janela como dona, o seletor abre sobre o app, e não no canto da tela
+    let mut d = window.dialog().file().set_title(titulo).set_parent(&window);
     if let Some(a) = atual.filter(|a| std::path::Path::new(a).is_dir()) {
         d = d.set_directory(a);
     }
@@ -182,15 +185,14 @@ async fn escolher_pasta(app: AppHandle, titulo: String, atual: Option<String>) -
 }
 
 #[tauri::command]
-fn autostart_ler(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
+fn autostart_ler() -> bool {
+    autostart::ligado()
 }
 
 #[tauri::command]
-fn autostart_definir(app: AppHandle, ligado: bool) -> Result<bool, String> {
-    let a = app.autolaunch();
-    if ligado { a.enable() } else { a.disable() }.map_err(|e| e.to_string())?;
-    a.is_enabled().map_err(|e| e.to_string())
+fn autostart_definir(ligado: bool) -> Result<bool, String> {
+    autostart::definir(ligado)?;
+    Ok(autostart::ligado())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -202,10 +204,6 @@ pub fn run() {
                 janela::abrir(app);
             }
         }))
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![ARG_AUTOSTART]),
-        ))
         .plugin(tauri_plugin_dialog::init())
         // Reabre a janela com o tamanho e a posição de quando foi fechada
         .plugin(
@@ -220,6 +218,7 @@ pub fn run() {
             app.manage(Nucleo::novo(cfg_arquivo, log));
 
             let h = app.handle();
+            autostart::corrigir_caminho();
             bandeja::criar(h)?;
             vigia::iniciar(h);
 

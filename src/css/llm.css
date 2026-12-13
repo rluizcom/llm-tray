@@ -62,6 +62,8 @@ select.input option { background: var(--surface); color: var(--text); }
 #config-msg.is-erro { color: var(--danger); }
 
 @media (forced-colors: active) {
+  /* Os blocos de número se separavam pelo fundo, que o alto contraste tira */
+  .stats div { border: 1px solid CanvasText; }
   .medidor-barra i, .marca { forced-color-adjust: none; }
   .marca { background: CanvasText; }
   .medidor-barra[data-nivel] i { background: Highlight; }

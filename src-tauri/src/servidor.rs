@@ -115,6 +115,10 @@ impl Nucleo {
         v
     }
 
+    pub fn limpar_cache(&self) {
+        *self.cache.lock().unwrap() = Cache::default();
+    }
+
     pub fn maiores(&self) -> Vec<Processo> {
         let mut c = self.cache.lock().unwrap();
         if let Some((t, v)) = &c.maiores {
