@@ -271,9 +271,13 @@ async function mostrarRede() {
   marcarFirewall(info?.firewall);
 }
 
-function marcarFirewall(ok) {
+// fw: { regra, bloqueado } do llama-server.exe atual, ou null sem ele
+function marcarFirewall(fw) {
+  const ok = !!fw?.regra && !fw?.bloqueado;
   const t = $('#firewall-txt');
-  t.textContent = ok == null ? 'Firewall: não deu para conferir' : ok ? 'Firewall: liberado' : 'Firewall: porta fechada';
+  t.textContent = !fw ? 'Firewall: não deu para conferir'
+    : fw.bloqueado ? 'Firewall: o Windows bloqueia o llama-server'
+    : fw.regra ? 'Firewall: liberado' : 'Firewall: porta fechada';
   t.className = ok ? 'is-ok' : 'is-warn';
   $('#btn-firewall').textContent = ok ? 'Refazer a regra' : 'Liberar no firewall';
 }
@@ -293,7 +297,7 @@ $('#btn-firewall').addEventListener('click', async () => {
     await new Promise((r) => setTimeout(r, espera));
     const info = await api.redeInfo().catch(() => null);
     marcarFirewall(info?.firewall);
-    if (info?.firewall) break;
+    if (info?.firewall?.regra && !info.firewall.bloqueado) break;
   }
 });
 

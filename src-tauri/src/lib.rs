@@ -152,18 +152,23 @@ fn config_salvar(app: AppHandle, cfg: Config) -> Result<Config, String> {
 #[derive(Serialize)]
 struct RedeInfo {
     enderecos: Vec<rede::Endereco>,
-    firewall: bool,
+    /// None sem o llama-server.exe (pasta não configurada).
+    firewall: Option<rede::Firewall>,
 }
 
-/// Endereços para outro aparelho e se a regra do firewall existe (lento: roda fora da thread principal).
+/// Endereços para outro aparelho e a situação do firewall (lento: roda fora da thread principal).
 #[tauri::command]
-async fn rede_info() -> RedeInfo {
-    RedeInfo { enderecos: rede::enderecos(), firewall: rede::firewall_liberado() }
+async fn rede_info(app: AppHandle) -> RedeInfo {
+    let exe = servidor::achar_exe(&app.state::<Nucleo>().config().pasta_llama).ok();
+    RedeInfo { enderecos: rede::enderecos(), firewall: exe.map(|(e, _)| rede::firewall(&e)) }
 }
 
 #[tauri::command]
-fn liberar_firewall(app: AppHandle) {
-    rede::liberar_firewall(app.state::<Nucleo>().config().porta);
+fn liberar_firewall(app: AppHandle) -> Result<(), String> {
+    let cfg = app.state::<Nucleo>().config();
+    let (exe, _) = servidor::achar_exe(&cfg.pasta_llama)?;
+    rede::liberar_firewall(cfg.porta, &exe);
+    Ok(())
 }
 
 #[tauri::command]
