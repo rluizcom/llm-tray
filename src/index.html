@@ -139,6 +139,26 @@
       </section>
 
       <section>
+        <div class="section-label">Acesso de outros aparelhos</div>
+        <label class="check linha-check"><input type="checkbox" id="cfg-acesso_rede" data-cfg="acesso_rede"> Aceitar conexões da rede local e do Tailscale</label>
+        <div id="rede-detalhes" hidden>
+          <label class="rotulo" for="cfg-chave_api">Chave de API</label>
+          <div class="linha-pasta">
+            <input class="input mono" id="cfg-chave_api" data-cfg="chave_api" type="password" readonly spellcheck="false">
+            <button class="btn" type="button" id="btn-chave-copiar">Copiar</button>
+          </div>
+          <div class="nota-acoes">
+            <button class="btn btn-ghost" type="button" id="btn-chave-ver">Mostrar</button>
+            <button class="btn btn-ghost" type="button" id="btn-chave-gerar">Gerar outra</button>
+          </div>
+          <div class="rotulo">Endereços (clique para copiar)</div>
+          <ul class="enderecos" id="enderecos"></ul>
+          <div class="row"><span id="firewall-txt">Firewall: conferindo…</span><button class="btn" type="button" id="btn-firewall">Liberar no firewall</button></div>
+          <p class="muted dica">Vale na próxima vez que o servidor ligar. No outro aparelho, abra um dos endereços e cole a chave no campo de API key das configurações do chat; o chat deste PC também vai pedir a chave uma vez. A regra do firewall libera a porta só para a rede local e o Tailscale, e o Windows pede permissão de administrador para criá-la.</p>
+        </div>
+      </section>
+
+      <section>
         <div class="section-label">Sistema e aparência</div>
         <label class="check linha-check"><input type="checkbox" id="cfg-autostart"> Abrir com o Windows (só na bandeja)</label>
         <div class="row"><span>Tema</span>

@@ -40,6 +40,8 @@ pub struct Estado {
     pub erro: Option<String>,
     /// A vigia já avisou desta queda de RAM (volta a avisar depois que a RAM sobe).
     pub avisou: bool,
+    /// Ligado aceitando conexões da rede (com a chave de API).
+    pub na_rede: bool,
     #[serde(skip)]
     pub desligando: bool,
     /// Abrir o chat no navegador assim que o servidor ficar pronto (--ligar --chat).
@@ -58,6 +60,7 @@ impl Default for Estado {
             prompt_tok_s: None,
             erro: None,
             avisou: false,
+            na_rede: false,
             desligando: false,
             abrir_chat: false,
         }
@@ -325,7 +328,9 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
 
     let mut args: Vec<String> = vec![
         "--model".into(), modelo.clone(),
-        "--host".into(), "127.0.0.1".into(),
+        // Na rede: todas as interfaces (Wi-Fi e Tailscale juntos, e o IP pode mudar sem religar).
+        // Quem protege é a chave de API e a regra do firewall, limitada à rede local e ao Tailscale.
+        "--host".into(), if cfg.acesso_rede { "0.0.0.0" } else { "127.0.0.1" }.into(),
         "--port".into(), cfg.porta.to_string(),
         "--jinja".into(),
         "-c".into(), cfg.contexto.to_string(),
@@ -343,6 +348,13 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
             "--reasoning-budget".into(), cfg.orcamento_raciocinio.to_string(),
             "--reasoning-budget-message".into(), "Thinking budget reached. Write the complete final answer now.".into(),
         ]);
+    }
+
+    if cfg.acesso_rede {
+        // Por arquivo, e não por argumento: a linha de comando de um processo qualquer um no PC lê
+        let arq = n.cfg_arquivo.with_file_name("chave-api.txt");
+        std::fs::write(&arq, &cfg.chave_api).map_err(|e| format!("Não foi possível gravar a chave de API: {e}"))?;
+        args.extend(["--api-key-file".into(), arq.to_string_lossy().into_owned()]);
     }
 
     if let Some(pai) = n.log.parent() {
@@ -364,7 +376,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     }
     {
         let mut e = n.estado.lock().unwrap();
-        *e = Estado { fase: Fase::Ligando, modelo: Some(modelo), pid: Some(pid), abrir_chat, ..Estado::default() };
+        *e = Estado { fase: Fase::Ligando, modelo: Some(modelo), pid: Some(pid), abrir_chat, na_rede: cfg.acesso_rede, ..Estado::default() };
     }
     crate::mudou(app);
 
@@ -539,7 +551,7 @@ pub fn adotar_existente(app: &AppHandle) {
         .find(|(pid, _)| memoria::caminho(*pid).is_some_and(|c| c.to_lowercase().starts_with(&raiz)));
     let Some((pid, _)) = achado else { return };
     // Enquanto carrega, a API não responde: fica "ligando" até a sondagem achar o modelo
-    let modelo = modelo_do_servidor(cfg.porta);
+    let modelo = modelo_do_servidor(&cfg);
     let fase = if modelo.is_some() { Fase::Ligado } else { Fase::Ligando };
     {
         let mut e = n.estado.lock().unwrap();
@@ -554,14 +566,14 @@ pub fn adotar_existente(app: &AppHandle) {
 /// Servidor adotado ainda carregando: pergunta de novo pelo modelo, que só aparece quando ele fica pronto.
 pub fn sondar_adotado(app: &AppHandle) {
     let n = app.state::<Nucleo>();
-    let porta = n.config().porta;
+    let cfg = n.config();
     {
         let e = n.estado.lock().unwrap();
         if !e.adotado || e.fase != Fase::Ligando {
             return;
         }
     }
-    let Some(modelo) = modelo_do_servidor(porta) else { return };
+    let Some(modelo) = modelo_do_servidor(&cfg) else { return };
     {
         let mut e = n.estado.lock().unwrap();
         if !e.adotado || e.fase != Fase::Ligando {
@@ -574,17 +586,19 @@ pub fn sondar_adotado(app: &AppHandle) {
 }
 
 /// Nome do modelo pela API do servidor (/v1/models), para o servidor adotado.
-fn modelo_do_servidor(porta: u16) -> Option<String> {
-    let corpo = http_get(porta, "/v1/models")?;
+fn modelo_do_servidor(cfg: &Config) -> Option<String> {
+    let corpo = http_get(cfg.porta, "/v1/models", &cfg.chave_api)?;
     let v: serde_json::Value = serde_json::from_str(&corpo).ok()?;
     v["data"][0]["id"].as_str().or_else(|| v["models"][0]["model"].as_str()).map(String::from)
 }
 
-fn http_get(porta: u16, caminho: &str) -> Option<String> {
+/// GET local. A chave vai sempre que houver: um servidor sem chave ignora o cabeçalho.
+fn http_get(porta: u16, caminho: &str, chave: &str) -> Option<String> {
     let end = std::net::SocketAddr::from(([127, 0, 0, 1], porta));
     let mut s = std::net::TcpStream::connect_timeout(&end, Duration::from_millis(800)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    write!(s, "GET {caminho} HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").ok()?;
+    let auth = if chave.is_empty() { String::new() } else { format!("Authorization: Bearer {chave}\r\n") };
+    write!(s, "GET {caminho} HTTP/1.0\r\nHost: 127.0.0.1\r\n{auth}Connection: close\r\n\r\n").ok()?;
     let mut resp = String::new();
     s.read_to_string(&mut resp).ok()?;
     let (cab, corpo) = resp.split_once("\r\n\r\n")?;

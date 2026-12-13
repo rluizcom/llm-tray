@@ -143,7 +143,8 @@ function render(s) {
   }));
 
   $('#st-llama').textContent = s.versao_llama ? `llama.cpp ${s.versao_llama}` : 'llama.cpp não encontrado';
-  $('#st-porta').textContent = `porta ${s.porta}`;
+  $('#st-porta').textContent = `porta ${s.porta}${e.na_rede ? ' · na rede' : ''}`;
+  $('#st-porta').title = e.na_rede ? 'Aceitando conexões da rede local e do Tailscale, com a chave de API' : '';
 
   dicaModelo();
 }
@@ -191,7 +192,13 @@ async function abrirConfig() {
   if (cfg.modelo_padrao && !modelos.some((m) => m.caminho === cfg.modelo_padrao)) {
     padrao.add(new Option(nomeArquivo(cfg.modelo_padrao), cfg.modelo_padrao));
   }
-  for (const el of campos()) el.value = cfg[el.dataset.cfg] ?? '';
+  for (const el of campos()) {
+    if (el.type === 'checkbox') el.checked = !!cfg[el.dataset.cfg];
+    else el.value = cfg[el.dataset.cfg] ?? '';
+  }
+  $('#cfg-chave_api').type = 'password';
+  $('#btn-chave-ver').textContent = 'Mostrar';
+  mostrarRede();
   autostartAntes = await api.autostartLer().catch(() => false);
   $('#cfg-autostart').checked = autostartAntes;
   $('#config-msg').textContent = '';
@@ -211,12 +218,91 @@ $$('[data-procurar]').forEach((b) => b.addEventListener('click', async () => {
   if (pasta) campo.value = pasta;
 }));
 
+// ---- Acesso de outros aparelhos ----
+
+function gerarChave() {
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// Copia e marca o botão por um instante (o título do botão, ou a borda nos endereços)
+function copiar(texto, botao) {
+  navigator.clipboard.writeText(texto).then(() => {
+    botao.classList.add('is-copiado');
+    const rotulo = botao.closest('.enderecos') ? null : botao.textContent;
+    if (rotulo) botao.textContent = 'Copiado';
+    setTimeout(() => {
+      botao.classList.remove('is-copiado');
+      if (rotulo) botao.textContent = rotulo;
+    }, 1500);
+  }).catch(() => {});
+}
+
+async function mostrarRede() {
+  const ligado = $('#cfg-acesso_rede').checked;
+  $('#rede-detalhes').hidden = !ligado;
+  if (!ligado) return;
+  if ($('#cfg-chave_api').value.length < 16) $('#cfg-chave_api').value = gerarChave();
+  const info = await api.redeInfo().catch(() => null);
+  const porta = $('[data-cfg="porta"]').value || 8089;
+  const lista = $('#enderecos');
+  const itens = (info?.enderecos ?? []).map((e) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    const url = `http://${e.ip}:${porta}`;
+    const tipo = document.createElement('b');
+    tipo.textContent = e.tipo === 'tailscale' ? 'Tailscale' : 'Rede local';
+    const code = document.createElement('code');
+    code.textContent = url;
+    b.append(tipo, code);
+    b.title = 'Copiar';
+    b.addEventListener('click', () => copiar(url, b));
+    li.append(b);
+    return li;
+  });
+  if (!itens.length) {
+    const li = document.createElement('li');
+    li.className = 'vazio';
+    li.textContent = 'Nenhum endereço de rede local ou do Tailscale encontrado.';
+    itens.push(li);
+  }
+  lista.replaceChildren(...itens);
+  marcarFirewall(info?.firewall);
+}
+
+function marcarFirewall(ok) {
+  const t = $('#firewall-txt');
+  t.textContent = ok == null ? 'Firewall: não deu para conferir' : ok ? 'Firewall: liberado' : 'Firewall: porta fechada';
+  t.className = ok ? 'is-ok' : 'is-warn';
+  $('#btn-firewall').textContent = ok ? 'Refazer a regra' : 'Liberar no firewall';
+}
+
+$('#cfg-acesso_rede').addEventListener('change', mostrarRede);
+$('#btn-chave-copiar').addEventListener('click', (ev) => copiar($('#cfg-chave_api').value, ev.currentTarget));
+$('#btn-chave-ver').addEventListener('click', (ev) => {
+  const campo = $('#cfg-chave_api');
+  campo.type = campo.type === 'password' ? 'text' : 'password';
+  ev.currentTarget.textContent = campo.type === 'password' ? 'Mostrar' : 'Esconder';
+});
+$('#btn-chave-gerar').addEventListener('click', () => { $('#cfg-chave_api').value = gerarChave(); });
+$('#btn-firewall').addEventListener('click', async () => {
+  await api.liberarFirewall().catch(() => {});
+  // A regra nasce depois da permissão de administrador: confere algumas vezes
+  for (const espera of [3000, 5000, 10000]) {
+    await new Promise((r) => setTimeout(r, espera));
+    const info = await api.redeInfo().catch(() => null);
+    marcarFirewall(info?.firewall);
+    if (info?.firewall) break;
+  }
+});
+
 $('#form-config').addEventListener('submit', async (ev) => {
   if (ev.submitter?.value !== 'ok') return;
   ev.preventDefault();
   const novo = { ...cfg };
   for (const el of campos()) {
-    novo[el.dataset.cfg] = el.type === 'number' ? Number(el.value) : el.value.trim();
+    novo[el.dataset.cfg] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value.trim();
   }
   try {
     cfg = await api.configSalvar(novo);

@@ -26,6 +26,10 @@ pub struct Config {
     pub aviso_gib: f64,
     /// RAM disponível abaixo da qual a vigia desliga o servidor.
     pub critico_gib: f64,
+    /// Aceita conexões de outros aparelhos (rede local e Tailscale), sempre com a chave de API.
+    pub acesso_rede: bool,
+    /// Chave que o servidor exige quando aceita conexões da rede. Gerada pela interface.
+    pub chave_api: String,
 }
 
 impl Default for Config {
@@ -42,6 +46,8 @@ impl Default for Config {
             margem_gib: 8.0,
             aviso_gib: 5.0,
             critico_gib: 3.0,
+            acesso_rede: false,
+            chave_api: String::new(),
         }
     }
 }
@@ -76,6 +82,9 @@ impl Config {
         if !(0.0..=64.0).contains(&self.margem_gib) { self.margem_gib = d.margem_gib; }
         if !(0.5..=64.0).contains(&self.critico_gib) { self.critico_gib = d.critico_gib; }
         if !(self.critico_gib..=64.0).contains(&self.aviso_gib) { self.aviso_gib = self.critico_gib + 2.0; }
+        // A rede nunca abre sem uma chave de verdade
+        self.chave_api = self.chave_api.trim().to_string();
+        if self.chave_api.len() < 16 { self.acesso_rede = false; }
         self
     }
 
@@ -99,6 +108,14 @@ mod tests {
     fn normaliza_limites_invertidos() {
         let c = Config { aviso_gib: 2.0, critico_gib: 3.0, ..Config::default() }.normalizar();
         assert!(c.aviso_gib > c.critico_gib);
+    }
+
+    #[test]
+    fn rede_sem_chave_fica_fechada() {
+        let c = Config { acesso_rede: true, chave_api: "curta".into(), ..Config::default() }.normalizar();
+        assert!(!c.acesso_rede);
+        let c = Config { acesso_rede: true, chave_api: "a".repeat(32), ..Config::default() }.normalizar();
+        assert!(c.acesso_rede);
     }
 
     #[test]

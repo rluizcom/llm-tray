@@ -3,6 +3,7 @@ mod bandeja;
 mod config;
 mod janela;
 mod memoria;
+mod rede;
 mod servidor;
 mod vigia;
 
@@ -148,6 +149,23 @@ fn config_salvar(app: AppHandle, cfg: Config) -> Result<Config, String> {
     Ok(cfg)
 }
 
+#[derive(Serialize)]
+struct RedeInfo {
+    enderecos: Vec<rede::Endereco>,
+    firewall: bool,
+}
+
+/// Endereços para outro aparelho e se a regra do firewall existe (lento: roda fora da thread principal).
+#[tauri::command]
+async fn rede_info() -> RedeInfo {
+    RedeInfo { enderecos: rede::enderecos(), firewall: rede::firewall_liberado() }
+}
+
+#[tauri::command]
+fn liberar_firewall(app: AppHandle) {
+    rede::liberar_firewall(app.state::<Nucleo>().config().porta);
+}
+
 #[tauri::command]
 fn ligar(app: AppHandle, modelo: Option<String>) {
     servidor::ligar(&app, modelo, false);
@@ -249,6 +267,8 @@ pub fn run() {
             escolher_pasta,
             autostart_ler,
             autostart_definir,
+            rede_info,
+            liberar_firewall,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

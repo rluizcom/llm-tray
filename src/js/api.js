@@ -21,6 +21,8 @@ export const api = {
   escolherPasta: (titulo, atual) => call('escolher_pasta', { titulo, atual }),
   autostartLer: () => call('autostart_ler'),
   autostartDefinir: (ligado) => call('autostart_definir', { ligado }),
+  redeInfo: () => call('rede_info'),
+  liberarFirewall: () => call('liberar_firewall'),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),

@@ -12,6 +12,7 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
   - abaixo de 5 GiB disponíveis, avisa e mostra os programas que mais ocupam memória;
   - abaixo de 3 GiB, desliga o servidor antes de o Windows começar a paginar.
 - **O servidor é filho do app** (Job Object): se o app fechar ou cair, o servidor cai junto e não fica sem vigia.
+- **Acesso de outros aparelhos (opcional, desligado por padrão):** o servidor passa a escutar em todas as interfaces, e o celular chega pelo IP do Wi-Fi ou pelo do Tailscale. Exige uma chave de API gerada pelo app, passada ao servidor por arquivo (não aparece na linha de comando). O botão "Liberar no firewall" cria uma regra de entrada só para a sub-rede local e a faixa do Tailscale (100.64.0.0/10), com permissão de administrador.
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
 - **Popup sobre a bandeja:** o clique no ícone abre, encostado nele, o estado, o modelo, a velocidade da última resposta (tok/s gerando e lendo), a RAM e a VRAM. Clicar fora ou apertar Esc esconde o popup. Escondido por 30 s, ele é destruído e o WebView2 devolve a memória (~230 MB com ele aberto).
 
@@ -70,6 +71,7 @@ O instalador NSIS (usuário atual, em português) sai em `<target-dir>\release\b
 | `src-tauri/src/memoria.rs` | RAM (API do Windows), VRAM (`nvidia-smi`), processos que mais ocupam |
 | `src-tauri/src/bandeja.rs` | Ícone, dica e menu da bandeja |
 | `src-tauri/src/janela.rs` | Popup criado sob demanda: posição junto ao ícone, altura pelo conteúdo, esconder ao perder o foco |
+| `src-tauri/src/rede.rs` | Acesso de outros aparelhos: endereços do Wi-Fi e do Tailscale e a regra do firewall |
 | `src-tauri/src/config.rs` | Configuração em JSON |
 | `src/js/app.js` | Popup: estado, modelos, memória, configurações e altura pelo conteúdo |
 | `src/css/llm.css` | Diagramação do popup |
