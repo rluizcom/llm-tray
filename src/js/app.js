@@ -242,7 +242,10 @@ api.aoMudar?.(atualizar);
 // O Rust só mostra o popup depois do primeiro ajuste, já com o conteúdo carregado.
 const ALTURA_CONFIG = 720;
 function ajustarAltura() {
-  const conteudo = $('.topo').offsetHeight + $('.painel').offsetHeight + $('.statusbar').offsetHeight;
+  const main = $('.main');
+  // A borda do cartão (só no alto contraste) também conta, senão sobra rolagem de 2 px
+  const borda = main.offsetHeight - main.clientHeight;
+  const conteudo = $('.topo').offsetHeight + $('.painel').offsetHeight + borda + $('.statusbar').offsetHeight;
   api.ajustarPopup($('#config').open ? Math.max(conteudo, ALTURA_CONFIG) : conteudo).catch(() => {});
 }
 new ResizeObserver(ajustarAltura).observe($('.painel'));
