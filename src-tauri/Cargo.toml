@@ -1,0 +1,31 @@
+[package]
+name = "modelo-app-tauri"
+version = "0.1.0"
+description = "Modelo de app desktop Windows: Tauri com barra de título nativa pintada na cor da interface"
+authors = ["Robson Luiz"]
+repository = "https://github.com/rluizcom/modelo-app-tauri"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+# O sufixo _lib evita conflito de nome entre lib e bin no Windows (cargo#8519)
+name = "modelo_app_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+tauri = { version = "2.11.6", features = [] }
+tauri-plugin-window-state = "2.5.0"
+
+# Cores da barra de título nativa (DwmSetWindowAttribute); a mesma versão que o Tauri já usa
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

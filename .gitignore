@@ -1,0 +1,23 @@
+# Instruções e configuração locais do Claude Code
+CLAUDE.md
+.claude/
+
+# Build (o target do Rust fica em C:\build\cargo-target, ver .cargo/config.toml)
+target/
+dist/
+node_modules/
+
+# Esquemas gerados pelo Tauri a cada build
+src-tauri/gen/schemas/
+
+# Cópias de conflito do Proton Drive
+*(# Name clash*
+*(# Edit conflict*
+
+# Editor e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.playwright-mcp/
+Thumbs.db
+*.log

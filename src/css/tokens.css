@@ -1,0 +1,151 @@
+/*
+ * Tokens do modelo, da fonte única dos projetos (guias/interface-visual-tokens.css,
+ * tirada do rluiz.com). Mudou um valor comum lá, muda aqui.
+ *
+ * Do app, e não da fonte única: a escala de tamanhos (13px de base, densidade de
+ * app Windows), as predefinições de destaque, --warn e --danger. Sem --header-height
+ * e sem os valores de celular, que o app não tem.
+ *
+ * Tema: <html data-theme="dark|light">; sem o atributo, segue o Windows.
+ * Destaque: <html style="--accent-h: 295">, o matiz OKLCH. Predefinições das configurações:
+ *   Lavanda 295 (padrão) · Índigo 265 · Azul 240 · Ciano 200 · Verde 155 · Âmbar 80 · Rosa 350
+ *   Com croma .1 e luminosidade .78 (escuro) / .48 (claro), todas passam de 4.5:1 nos dois temas.
+ * Cores próprias de cada app (tipos, categorias) entram num bloco do app, nunca aqui.
+ */
+
+/* Fontes variáveis, só o subconjunto latino (licenças OFL em ../fonts) */
+@font-face {
+  font-family: 'Inter';
+  src: url('../fonts/Inter-latin-wght.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('../fonts/SpaceGrotesk-latin-wght.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/JetBrainsMono-latin-wght.woff2') format('woff2');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Destaque: matiz e croma em OKLCH; a luminosidade fica no tema */
+  --accent-h: 295;
+  --accent-c: .1;
+
+  --font-family-1: 'Inter', system-ui, sans-serif;  /* interface */
+  --font-family-2: 'Space Grotesk', 'Inter', system-ui, sans-serif;  /* títulos (.display) */
+  --font-family-3: 'JetBrains Mono', ui-monospace, Consolas, monospace;  /* código e caminhos */
+
+  /* Escala do app (densa); o site usa 12 a 72px a partir de 16px */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs: 13px;
+  --fs-md: 15px;
+  --fs-lg: 20px;
+  --fs-xl: 26px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --sp-9: 96px;
+  --sp-10: 128px;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 20px;  /* cartão */
+  --radius-pill: 999px;
+  --radius-tile: 16px;  /* bloco dentro do cartão */
+  --frame-gap: 32px;  /* moldura entre os cartões e a borda da janela */
+
+  --dur: 160ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* Derivados do destaque (calculados no mesmo elemento, valem nos dois temas) */
+  --accent-soft: color-mix(in oklch, var(--accent) 16%, transparent);
+  --accent-line: color-mix(in oklch, var(--accent) 60%, transparent);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+/* Escuro (padrão) */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: oklch(.78 var(--accent-c) var(--accent-h));
+  --on-accent: #0d0f10;
+
+  --bg: #161618;
+  --surface: #1d1d20;
+  --surface-2: #27272b;
+  --surface-3: #303035;
+  --field: #27272b;
+  --border: rgba(255, 255, 255, .08);
+  --border-strong: rgba(255, 255, 255, .16);
+  --text: #e7e7ea;
+  --muted: #a2a2ac;
+  --faint: #6c6c75;
+  --shadow: 0 16px 40px -16px rgba(0, 0, 0, .7);
+
+  --warn: #ffdf9a;
+  --danger: #ff8f8f;
+}
+
+/* Claro: pelo sistema (sem data-theme) ou escolhido. O bloco se repete porque o CSS não deixa compartilhar. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --accent: oklch(.48 var(--accent-c) var(--accent-h));
+    --on-accent: #ffffff;
+
+    --bg: #f7f7f8;
+    --surface: #ffffff;
+    --surface-2: #f0f0f2;
+    --surface-3: #e6e6ea;
+    --field: #ebebef;
+    --border: rgba(0, 0, 0, .09);
+    --border-strong: rgba(0, 0, 0, .18);
+    --text: #1c1c1f;
+    --muted: #63636c;
+    --faint: #9a9aa2;
+    --shadow: 0 16px 40px -18px rgba(0, 0, 0, .25);
+
+    --warn: #8a6000;
+    --danger: #d23c3c;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --accent: oklch(.48 var(--accent-c) var(--accent-h));
+  --on-accent: #ffffff;
+
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f0f0f2;
+  --surface-3: #e6e6ea;
+  --field: #ebebef;
+  --border: rgba(0, 0, 0, .09);
+  --border-strong: rgba(0, 0, 0, .18);
+  --text: #1c1c1f;
+  --muted: #63636c;
+  --faint: #9a9aa2;
+  --shadow: 0 16px 40px -18px rgba(0, 0, 0, .25);
+
+  --warn: #8a6000;
+  --danger: #d23c3c;
+}
