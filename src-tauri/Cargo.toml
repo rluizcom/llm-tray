@@ -17,7 +17,6 @@ tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
 tauri = { version = "2.11.6", features = ["tray-icon", "image-png"] }
-tauri-plugin-window-state = "2.5.0"
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

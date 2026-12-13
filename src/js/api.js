@@ -6,6 +6,8 @@ const call = (cmd, args) => (core ? core.invoke(cmd, args) : Promise.reject(new 
 export const api = {
   setTheme: (theme) => call('set_window_theme', { theme }),
   setTitleBar: (caption, text, border) => call('set_title_bar_colors', { caption, text, border }),
+  ajustarPopup: (altura) => call('ajustar_popup', { altura }),
+  esconderPopup: () => call('esconder_popup'),
 
   status: () => call('status'),
   modelos: () => call('modelos'),

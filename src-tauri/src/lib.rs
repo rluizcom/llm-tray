@@ -12,7 +12,6 @@ use serde::Serialize;
 use servidor::{Estado, Modelo, Nucleo};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-use tauri_plugin_window_state::StateFlags;
 
 /// Argumento do "abrir com o Windows": abre só na bandeja.
 pub const ARG_AUTOSTART: &str = "--autostart";
@@ -53,7 +52,12 @@ pub fn mudou(app: &AppHandle) {
 /// Caixa de mensagem sem bloquear quem chamou.
 pub fn avisar(app: &AppHandle, texto: &str, atencao: bool) {
     let tipo = if atencao { MessageDialogKind::Warning } else { MessageDialogKind::Info };
-    app.dialog().message(texto).title("LLM Tray").kind(tipo).show(|_| {});
+    let mut d = app.dialog().message(texto).title("LLM Tray").kind(tipo);
+    // Preso ao popup aberto, que fica sempre por cima: senão o aviso abriria atrás dele
+    if let Some(w) = janela::aberto(app) {
+        d = d.parent(&w);
+    }
+    d.show(|_| {});
 }
 
 pub fn abrir_url(alvo: &str) {
@@ -205,17 +209,12 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        // Reabre a janela com o tamanho e a posição de quando foi fechada
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION)
-                .build(),
-        )
         .setup(|app| {
             let caminhos = app.path();
             let cfg_arquivo = caminhos.app_config_dir()?.join("config.json");
             let log = caminhos.app_log_dir()?.join("llama-server.log");
             app.manage(Nucleo::novo(cfg_arquivo, log));
+            app.manage(janela::Popup::default());
 
             let h = app.handle();
             autostart::corrigir_caminho();
@@ -236,6 +235,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             janela::set_window_theme,
             janela::set_title_bar_colors,
+            janela::ajustar_popup,
+            janela::esconder_popup,
             status,
             modelos,
             config_ler,
@@ -249,6 +250,14 @@ pub fn run() {
             autostart_ler,
             autostart_definir,
         ])
+        // Popup de bandeja: clicar fora esconde
+        .on_window_event(|w, ev| {
+            if w.label() == janela::LABEL {
+                if let tauri::WindowEvent::Focused(false) = ev {
+                    janela::perdeu_foco(w);
+                }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o app");
 

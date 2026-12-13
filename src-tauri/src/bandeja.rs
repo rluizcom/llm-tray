@@ -8,7 +8,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-const ID: &str = "bandeja";
+pub const ID: &str = "bandeja";
 const PREFIXO_MODELO: &str = "modelo:";
 
 fn icone(fase: Fase, alerta: bool) -> Image<'static> {
@@ -31,7 +31,7 @@ pub fn criar(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, ev| acao(app, ev.id().as_ref()))
         .on_tray_icon_event(|tray, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                crate::janela::abrir(tray.app_handle());
+                crate::janela::alternar(tray.app_handle());
             }
         })
         .build(app)?;

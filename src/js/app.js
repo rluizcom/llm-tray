@@ -197,6 +197,7 @@ async function abrirConfig() {
   $('#config-msg').textContent = '';
   $('#config-msg').classList.remove('is-erro');
   $('#config').showModal();
+  ajustarAltura();
 }
 
 $$('[data-procurar]').forEach((b) => b.addEventListener('click', async () => {
@@ -236,6 +237,20 @@ $('#form-config').addEventListener('submit', async (ev) => {
 await carregarModelos();
 await atualizar();
 api.aoMudar?.(atualizar);
+
+// Popup: a altura acompanha o conteúdo, e as configurações abertas pedem espaço para o diálogo.
+// O Rust só mostra o popup depois do primeiro ajuste, já com o conteúdo carregado.
+const ALTURA_CONFIG = 720;
+function ajustarAltura() {
+  const conteudo = $('.topo').offsetHeight + $('.painel').offsetHeight + $('.statusbar').offsetHeight;
+  api.ajustarPopup($('#config').open ? Math.max(conteudo, ALTURA_CONFIG) : conteudo).catch(() => {});
+}
+new ResizeObserver(ajustarAltura).observe($('.painel'));
+$('#config').addEventListener('close', ajustarAltura);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !$('#config').open) api.esconderPopup().catch(() => {});
+});
+
 setInterval(() => { if (!document.hidden) atualizar(); }, 1500);
 // Modelos baixados ou apagados enquanto a janela está aberta
 window.addEventListener('focus', carregarModelos);

@@ -308,13 +308,16 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
             memoria::num(cfg.margem_gib),
             memoria::num(m.cabe_gib)
         );
-        let sim = app
+        let mut d = app
             .dialog()
             .message(texto)
             .title("LLM Tray")
             .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom("Carregar mesmo assim".into(), "Cancelar".into()))
-            .blocking_show();
+            .buttons(MessageDialogButtons::OkCancelCustom("Carregar mesmo assim".into(), "Cancelar".into()));
+        if let Some(w) = crate::janela::aberto(app) {
+            d = d.parent(&w);
+        }
+        let sim = d.blocking_show();
         if !sim {
             return Err(String::new());
         }

@@ -13,7 +13,7 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
   - abaixo de 3 GiB, desliga o servidor antes de o Windows começar a paginar.
 - **O servidor é filho do app** (Job Object): se o app fechar ou cair, o servidor cai junto e não fica sem vigia.
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
-- **Janela compacta, aberta só quando pedida:** estado, modelo, velocidade da última resposta (tok/s gerando e lendo), RAM e VRAM. Ao fechar, a janela é destruída e o WebView2 devolve a memória (~260 MB com ela aberta).
+- **Popup sobre a bandeja:** o clique no ícone abre, encostado nele, o estado, o modelo, a velocidade da última resposta (tok/s gerando e lendo), a RAM e a VRAM. Clicar fora ou apertar Esc esconde o popup. Escondido por 30 s, ele é destruído e o WebView2 devolve a memória (~230 MB com ele aberto).
 
 O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
 
@@ -69,8 +69,8 @@ O instalador NSIS (usuário atual, em português) sai em `<target-dir>\release\b
 | `src-tauri/src/vigia.rs` | Vigia de memória: aviso e corte |
 | `src-tauri/src/memoria.rs` | RAM (API do Windows), VRAM (`nvidia-smi`), processos que mais ocupam |
 | `src-tauri/src/bandeja.rs` | Ícone, dica e menu da bandeja |
-| `src-tauri/src/janela.rs` | Janela criada sob demanda e barra de título nativa pintada |
+| `src-tauri/src/janela.rs` | Popup criado sob demanda: posição junto ao ícone, altura pelo conteúdo, esconder ao perder o foco |
 | `src-tauri/src/config.rs` | Configuração em JSON |
-| `src/js/app.js` | Janela: estado, modelos, memória, configurações |
-| `src/css/llm.css` | Diagramação da janela compacta |
+| `src/js/app.js` | Popup: estado, modelos, memória, configurações e altura pelo conteúdo |
+| `src/css/llm.css` | Diagramação do popup |
 | `src/css/tokens.css`, `components.css`, `app.css`, `js/settings.js`, `js/boot.js` | Visual do modelo de app (tokens, moldura e cartão, barra de título sem clarão) |
