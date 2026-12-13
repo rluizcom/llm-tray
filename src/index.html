@@ -121,7 +121,7 @@
           <label class="campo"><span>Threads</span><input class="input" data-cfg="threads" type="number" min="1" max="256"></label>
           <label class="campo campo-largo"><span>Limite de raciocínio (tokens; -1 sem limite, 0 desliga)</span><input class="input" data-cfg="orcamento_raciocinio" type="number" min="-1" step="500"></label>
         </div>
-        <p class="muted dica">Mais cache de prompt deixa a conversa longa mais rápida, mas ocupa mais RAM. O padrão do llama-server (8192 MiB) fez o processo crescer ~6,5 GiB numa bateria de testes.</p>
+        <p class="muted dica">O cache de prompt guarda as conversas que saíram da memória ativa, para a volta a elas não reler tudo. Cada conversa ocupa ~0,13 MiB por token: 1024 MiB guardam uma de até ~7.700 tokens, e uma com 16 mil precisa de ~2,1 GiB. Dentro da mesma conversa ele não faz diferença.</p>
       </section>
 
       <section>
