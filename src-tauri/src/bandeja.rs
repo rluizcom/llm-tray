@@ -44,7 +44,8 @@ fn acao(app: &AppHandle, id: &str) {
         "ligar" => servidor::ligar(app, None, false),
         "desligar" => servidor::desligar(app),
         "chat" => crate::abrir_chat(app),
-        "janela" => crate::janela::abrir(app),
+        // A versão nova é mostrada no popup, com os botões
+        "janela" | "versao" => crate::janela::abrir(app),
         "sair" => crate::sair(app),
         outro => {
             if let Some(caminho) = outro.strip_prefix(PREFIXO_MODELO) {
@@ -151,5 +152,10 @@ fn montar_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
 
-    Menu::with_items(app, &[&estado, &sep1, &ligar, &outros, &desligar, &chat, &sep2, &janela, &sep3, &sair])
+    let menu = Menu::with_items(app, &[&estado, &sep1, &ligar, &outros, &desligar, &chat, &sep2, &janela, &sep3, &sair])?;
+    if let Some(v) = crate::atualizacao::aviso(app) {
+        // Logo abaixo do "Abrir o LLM Tray"
+        menu.insert(&MenuItem::with_id(app, "versao", format!("llama.cpp {} disponível", v.versao), true, None::<&str>)?, 8)?;
+    }
+    Ok(menu)
 }

@@ -32,6 +32,8 @@ select.input option { background: var(--surface); color: var(--text); }
 .note p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .nota-acoes { display: flex; gap: var(--sp-2); margin-top: 6px; }
 .nota-acoes .btn { height: 26px; }
+.nota-detalhe { font-size: var(--fs-xs); color: var(--muted); }
+.note p + .nota-detalhe { margin-top: 4px; }
 #nota-erro-texto { font-size: var(--fs-xs); }
 #nota-erro-texto::first-line { font-size: var(--fs-sm); font-weight: 600; }
 
@@ -66,6 +68,7 @@ select.input option { background: var(--surface); color: var(--text); }
 .campo { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
 .campo-largo { grid-column: 1 / -1; }
 .linha-check { margin: 6px 0 4px; }
+.linha-versao { margin-top: var(--sp-4); }
 #config-msg.is-erro { color: var(--danger); }
 
 /* Acesso de outros aparelhos */
@@ -80,7 +83,7 @@ select.input option { background: var(--surface); color: var(--text); }
 .enderecos code { font: var(--fs-sm) var(--font-family-3); overflow-wrap: anywhere; }
 .enderecos .vazio { color: var(--muted); font-size: var(--fs-sm); }
 #firewall-txt.is-ok { color: var(--ok, var(--text)); }
-#firewall-txt.is-warn { color: var(--warn); }
+#firewall-txt.is-warn, #versao-txt.is-warn { color: var(--warn); }
 
 @media (forced-colors: active) {
   /* Os blocos de número se separavam pelo fundo, que o alto contraste tira */

@@ -43,6 +43,15 @@
               <div class="nota-acoes"><button class="btn" type="button" id="btn-configurar">Configurar</button></div>
             </div>
             <div class="note is-warn" id="nota-ram" hidden></div>
+            <div class="note" id="nota-versao" hidden>
+              <p><b id="nota-versao-titulo"></b></p>
+              <p class="nota-detalhe" id="nota-versao-texto"></p>
+              <div class="nota-acoes">
+                <button class="btn" type="button" id="btn-versao-baixar">Baixar</button>
+                <button class="btn btn-ghost" type="button" id="btn-versao-novidades">Novidades</button>
+                <button class="btn btn-ghost" type="button" id="btn-versao-dispensar">Dispensar</button>
+              </div>
+            </div>
 
             <label class="rotulo" for="sel-modelo">Modelo</label>
             <select class="input" id="sel-modelo"></select>
@@ -114,6 +123,9 @@
         </div>
         <label class="rotulo" for="cfg-modelo_padrao">Modelo padrão (o "Ligar" da bandeja)</label>
         <select class="input" id="cfg-modelo_padrao" data-cfg="modelo_padrao"></select>
+        <label class="check linha-check linha-versao"><input type="checkbox" data-cfg="avisar_versao"> Avisar quando sair versão nova do llama.cpp</label>
+        <div class="row"><span class="muted" id="versao-txt" role="status"></span><button class="btn" type="button" id="btn-versao-conferir">Conferir agora</button></div>
+        <p class="muted dica">O app consulta o GitHub uma vez por semana e segue só a versão estável, não os builds diários.</p>
       </section>
 
       <section>

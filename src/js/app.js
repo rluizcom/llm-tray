@@ -102,6 +102,14 @@ function render(s) {
     notaRam.textContent = `Pouca RAM disponível: ${num(s.ram.disponivel / GIB)} GiB. Feche algum programa; abaixo de ${num(s.critico_gib)} GiB o LLM é desligado.`;
   }
 
+  const v = s.atualizacao;
+  $('#nota-versao').hidden = !v;
+  if (v) {
+    $('#nota-versao-titulo').textContent = `Versão nova do llama.cpp: ${v.versao}`;
+    $('#nota-versao-texto').textContent = `É o build ${v.build}; você usa o ${v.instalado}. Extraia os arquivos numa pasta ${v.build}, ao lado da ${v.instalado}.`
+      + (cfg?.acesso_rede ? ' Depois, libere o firewall de novo nas configurações: a regra vale para uma versão só.' : '');
+  }
+
   const sel = $('#sel-modelo');
   sel.disabled = !parado || !modelos.length;
   const ligar = $('#btn-ligar');
@@ -171,6 +179,9 @@ $('#btn-ligar').addEventListener('click', () => {
 $('#btn-chat').addEventListener('click', () => api.chat().catch(() => {}));
 $('#btn-log').addEventListener('click', () => api.abrirLog().catch(() => {}));
 $('#btn-limpar').addEventListener('click', () => api.limparErro().then(atualizar).catch(() => {}));
+$('#btn-versao-baixar').addEventListener('click', () => api.versaoAbrir(true).catch(() => {}));
+$('#btn-versao-novidades').addEventListener('click', () => api.versaoAbrir(false).catch(() => {}));
+$('#btn-versao-dispensar').addEventListener('click', () => api.versaoDispensar().then(atualizar).catch(() => {}));
 $('#btn-configurar').addEventListener('click', abrirConfig);
 $('#btn-config').addEventListener('click', abrirConfig);
 
@@ -199,6 +210,7 @@ async function abrirConfig() {
   $('#cfg-chave_api').type = 'password';
   $('#btn-chave-ver').textContent = 'Mostrar';
   mostrarRede();
+  api.versaoInfo().then(mostrarVersao).catch(() => {});
   autostartAntes = await api.autostartLer().catch(() => false);
   $('#cfg-autostart').checked = autostartAntes;
   $('#config-msg').textContent = '';
@@ -217,6 +229,31 @@ $$('[data-procurar]').forEach((b) => b.addEventListener('click', async () => {
   const pasta = await api.escolherPasta(titulo, inicio).catch(() => null);
   if (pasta) campo.value = pasta;
 }));
+
+// ---- Versão do llama.cpp ----
+
+function mostrarVersao(v) {
+  const t = $('#versao-txt');
+  t.classList.remove('is-warn');
+  if (!v.conferido_em) t.textContent = 'Ainda não conferido';
+  else if (!v.instalado) t.textContent = `Estável: ${v.versao} (${v.build})`;
+  else if (v.nova) t.textContent = `Saiu a ${v.versao} (${v.build})`;
+  else t.textContent = `Em dia com a ${v.versao}`;
+  t.title = v.conferido_em ? `Conferido em ${new Date(v.conferido_em * 1000).toLocaleString('pt-BR')}` : '';
+}
+
+$('#btn-versao-conferir').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true;
+  $('#versao-txt').textContent = 'Conferindo…';
+  try {
+    mostrarVersao(await api.versaoConferir());
+  } catch (err) {
+    $('#versao-txt').textContent = String(err);
+    $('#versao-txt').classList.add('is-warn');
+  }
+  b.disabled = false;
+});
 
 // ---- Acesso de outros aparelhos ----
 

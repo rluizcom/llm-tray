@@ -30,6 +30,8 @@ pub struct Config {
     pub acesso_rede: bool,
     /// Chave que o servidor exige quando aceita conexões da rede. Gerada pela interface.
     pub chave_api: String,
+    /// Consulta o GitHub uma vez por semana e avisa quando sai versão estável nova do llama.cpp.
+    pub avisar_versao: bool,
 }
 
 impl Default for Config {
@@ -48,6 +50,7 @@ impl Default for Config {
             critico_gib: 3.0,
             acesso_rede: false,
             chave_api: String::new(),
+            avisar_versao: true,
         }
     }
 }
@@ -123,5 +126,6 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"porta": 9000}"#).unwrap();
         assert_eq!(c.porta, 9000);
         assert_eq!(c.cache_ram_mib, 1024);
+        assert!(c.avisar_versao);
     }
 }

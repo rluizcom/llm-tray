@@ -14,6 +14,7 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
 - **O servidor é filho do app** (Job Object): se o app fechar ou cair, o servidor cai junto e não fica sem vigia.
 - **Acesso de outros aparelhos (opcional, desligado por padrão):** o servidor passa a escutar em todas as interfaces, e o celular chega pelo IP do Wi-Fi ou pelo do Tailscale. Exige uma chave de API gerada pelo app, passada ao servidor por arquivo (não aparece na linha de comando). O botão "Liberar no firewall" cria uma regra de entrada só para a sub-rede local e a faixa do Tailscale (100.64.0.0/10), com permissão de administrador.
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
+- **Avisa quando sai versão nova do llama.cpp:** consulta o GitHub uma vez por semana (dá para desligar) e compara o build da versão estável com o da pasta em uso. Os builds diários ficam de fora. Cada versão gera uma notificação do Windows, e o popup mostra as novidades e a página para baixar.
 - **Popup sobre a bandeja:** o clique no ícone abre, encostado nele, o estado, o modelo, a velocidade da última resposta (tok/s gerando e lendo), a RAM e a VRAM. Clicar fora ou apertar Esc esconde o popup. Escondido por 30 s, ele é destruído e o WebView2 devolve a memória (~230 MB com ele aberto).
 
 O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
@@ -22,6 +23,7 @@ O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
 
 - Windows 10 ou 11, x64.
 - Um build Windows do llama.cpp, com o `llama-server.exe`. Para placa NVIDIA, o build CUDA com as DLLs do `cudart` extraídas na mesma pasta.
+- `curl.exe` do Windows (vem no sistema desde o Windows 10 1803), só para o aviso de versão nova.
 - Placa NVIDIA é opcional: sem o `nvidia-smi`, o app conta a VRAM livre como zero.
 
 ## Pastas
@@ -72,6 +74,7 @@ O instalador NSIS (usuário atual, em português) sai em `<target-dir>\release\b
 | `src-tauri/src/bandeja.rs` | Ícone, dica e menu da bandeja |
 | `src-tauri/src/janela.rs` | Popup criado sob demanda: posição junto ao ícone, altura pelo conteúdo, esconder ao perder o foco |
 | `src-tauri/src/rede.rs` | Acesso de outros aparelhos: endereços do Wi-Fi e do Tailscale e a regra do firewall |
+| `src-tauri/src/atualizacao.rs` | Aviso de versão nova do llama.cpp (versão estável do GitHub) |
 | `src-tauri/src/config.rs` | Configuração em JSON |
 | `src/js/app.js` | Popup: estado, modelos, memória, configurações e altura pelo conteúdo |
 | `src/css/llm.css` | Diagramação do popup |

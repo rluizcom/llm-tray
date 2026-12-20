@@ -1,3 +1,4 @@
+mod atualizacao;
 mod autostart;
 mod bandeja;
 mod config;
@@ -102,6 +103,8 @@ struct Status {
     porta: u16,
     aviso_gib: f64,
     critico_gib: f64,
+    /// Versão nova do llama.cpp para avisar, se houver.
+    atualizacao: Option<atualizacao::Info>,
 }
 
 #[tauri::command]
@@ -126,6 +129,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         porta: cfg.porta,
         aviso_gib: cfg.aviso_gib,
         critico_gib: cfg.critico_gib,
+        atualizacao: atualizacao::aviso(&app),
     })
 }
 
@@ -169,6 +173,27 @@ fn liberar_firewall(app: AppHandle) -> Result<(), String> {
     let (exe, _) = servidor::achar_exe(&cfg.pasta_llama)?;
     rede::liberar_firewall(cfg.porta, &exe);
     Ok(())
+}
+
+#[tauri::command]
+fn versao_info(app: AppHandle) -> atualizacao::Info {
+    atualizacao::info(&app)
+}
+
+#[tauri::command]
+async fn versao_conferir(app: AppHandle) -> Result<atualizacao::Info, String> {
+    atualizacao::conferir(&app)
+}
+
+#[tauri::command]
+fn versao_dispensar(app: AppHandle) {
+    atualizacao::dispensar(&app);
+}
+
+/// Novidades da versão estável ou, com `baixar`, a página com os arquivos do build.
+#[tauri::command]
+fn versao_abrir(app: AppHandle, baixar: bool) {
+    atualizacao::abrir(&app, baixar);
 }
 
 #[tauri::command]
@@ -232,10 +257,12 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let caminhos = app.path();
             let cfg_arquivo = caminhos.app_config_dir()?.join("config.json");
             let log = caminhos.app_log_dir()?.join("llama-server.log");
+            app.manage(atualizacao::Atualizacao::nova(cfg_arquivo.with_file_name("atualizacao.json")));
             app.manage(Nucleo::novo(cfg_arquivo, log));
             app.manage(janela::Popup::default());
 
@@ -243,6 +270,7 @@ pub fn run() {
             autostart::corrigir_caminho();
             bandeja::criar(h)?;
             vigia::iniciar(h);
+            atualizacao::iniciar(h);
 
             // Aberto à mão, ou sem configuração: mostra a janela. Pelo "abrir com o Windows" ou com um
             // comando de linha: só a bandeja.
@@ -274,6 +302,10 @@ pub fn run() {
             autostart_definir,
             rede_info,
             liberar_firewall,
+            versao_info,
+            versao_conferir,
+            versao_dispensar,
+            versao_abrir,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

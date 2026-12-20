@@ -23,6 +23,10 @@ export const api = {
   autostartDefinir: (ligado) => call('autostart_definir', { ligado }),
   redeInfo: () => call('rede_info'),
   liberarFirewall: () => call('liberar_firewall'),
+  versaoInfo: () => call('versao_info'),
+  versaoConferir: () => call('versao_conferir'),
+  versaoDispensar: () => call('versao_dispensar'),
+  versaoAbrir: (baixar) => call('versao_abrir', { baixar }),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),
