@@ -27,6 +27,9 @@ export const api = {
   versaoConferir: () => call('versao_conferir'),
   versaoDispensar: () => call('versao_dispensar'),
   versaoAbrir: (baixar) => call('versao_abrir', { baixar }),
+  versaoInstalar: () => call('versao_instalar'),
+  versaoCancelar: () => call('versao_cancelar'),
+  versaoFechar: () => call('versao_fechar'),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),

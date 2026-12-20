@@ -22,6 +22,12 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Conferir os zips do llama.cpp baixados pela instalação
+sha2 = "0.10"
+# Baixar e extrair dentro do app: chamar o curl.exe e o tar.exe fez o Windows Defender
+# acusar o app como trojan (detecção por comportamento, 20/12/2026). TLS pelo Schannel do Windows.
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
 
 # API do Windows: barra de título (DWM), memória, processos, Job Object, abrir URL e a chave Run.
 # A mesma versão que o Tauri já usa, para não compilar duas.
@@ -30,6 +36,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_SystemInformation",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",

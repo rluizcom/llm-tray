@@ -360,7 +360,12 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     if let Some(pai) = n.log.parent() {
         let _ = std::fs::create_dir_all(pai);
     }
-    let mut filho = Command::new(&exe)
+    let mut cmd = Command::new(&exe);
+    // Versão instalada pelo app: as DLLs do CUDA ficam numa pasta compartilhada (instalar.rs)
+    if let Some(path) = crate::instalar::path_servidor(&exe) {
+        cmd.env("PATH", path);
+    }
+    let mut filho = cmd
         .args(&args)
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
@@ -545,10 +550,17 @@ pub fn adotar_existente(app: &AppHandle) {
         }
     }
     let raiz = cfg.pasta_llama.to_lowercase();
+    // O teste do build novo na instalação (--list-devices, na pasta provisória) não é servidor
+    let provisoria = crate::instalar::PROVISORIA.to_lowercase();
     let achado = memoria::processos()
         .into_iter()
         .filter(|(_, nome)| nome.eq_ignore_ascii_case("llama-server"))
-        .find(|(pid, _)| memoria::caminho(*pid).is_some_and(|c| c.to_lowercase().starts_with(&raiz)));
+        .find(|(pid, _)| {
+            memoria::caminho(*pid).is_some_and(|c| {
+                let c = c.to_lowercase();
+                c.starts_with(&raiz) && !c.contains(&provisoria)
+            })
+        });
     let Some((pid, _)) = achado else { return };
     // Enquanto carrega, a API não responde: fica "ligando" até a sondagem achar o modelo
     let modelo = modelo_do_servidor(&cfg);

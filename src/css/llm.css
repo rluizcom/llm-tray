@@ -34,6 +34,8 @@ select.input option { background: var(--surface); color: var(--text); }
 .nota-acoes .btn { height: 26px; }
 .nota-detalhe { font-size: var(--fs-xs); color: var(--muted); }
 .note p + .nota-detalhe { margin-top: 4px; }
+.versao-barra { height: 6px; margin-top: 8px; }
+.versao-barra.is-continua i { width: 100%; opacity: .5; }
 #nota-erro-texto { font-size: var(--fs-xs); }
 #nota-erro-texto::first-line { font-size: var(--fs-sm); font-weight: 600; }
 

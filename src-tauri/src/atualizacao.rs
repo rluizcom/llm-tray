@@ -2,12 +2,9 @@
 //! saem como prerelease várias vezes por dia. A estável (v1.2.0) não traz os binários, só um
 //! nightly-tag.txt com o build que corresponde a ela, e é esse número que se compara com o instalado.
 
-use crate::memoria::SEM_JANELA;
 use crate::servidor::{self, Nucleo};
 use serde::{Deserialize, Serialize};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
@@ -124,6 +121,12 @@ pub fn conferir_menu(app: &AppHandle) {
     }
 }
 
+/// Versão e build da estável mais nova, se já consultada.
+pub fn alvo(app: &AppHandle) -> Option<(String, u64)> {
+    let r = app.state::<Atualizacao>().ler();
+    (r.build > 0 && tag_valida(&r.versao)).then_some((r.versao, r.build))
+}
+
 pub fn dispensar(app: &AppHandle) {
     app.state::<Atualizacao>().mudar(|r| r.dispensado = r.build);
     crate::mudou(app);
@@ -158,20 +161,33 @@ fn tag_valida(t: &str) -> bool {
     (1..=40).contains(&t.len()) && t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
 }
 
-/// GET pelo curl que vem com o Windows (10 1803 em diante): uma consulta por semana não paga uma
-/// biblioteca de HTTP e TLS dentro do app.
-fn baixar(url: &str) -> Result<String, String> {
-    let sistema = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let saida = Command::new(Path::new(&sistema).join(r"System32\curl.exe"))
-        .args(["-sS", "--fail", "--location", "--proto", "=https", "--max-time", "20", "--user-agent", "llm-tray", url])
-        .creation_flags(SEM_JANELA)
-        .output()
-        .map_err(|e| format!("Não foi possível abrir o curl do Windows: {e}"))?;
-    match saida.status.code() {
-        Some(0) => Ok(String::from_utf8_lossy(&saida.stdout).into_owned()),
-        Some(22) => Err("O GitHub recusou a consulta. Tente mais tarde.".into()),
-        _ => Err("Sem conexão com o GitHub.".into()),
+/// Cliente HTTP do app, só https, com o TLS do Windows (Schannel). Antes era o curl.exe do Windows,
+/// mas um app que chama o curl.exe para baixar executáveis foi acusado pelo Windows Defender como
+/// trojan (detecção por comportamento, 20/12/2026).
+pub(crate) fn agente() -> ureq::Agent {
+    use ureq::tls::{TlsConfig, TlsProvider};
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
+        .https_only(true)
+        .user_agent("llm-tray")
+        .timeout_connect(Some(Duration::from_secs(15)))
+        // Conexão presa sem receber nada: desiste e o download retoma de onde parou
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .build()
+        .into()
+}
+
+pub(crate) fn erro_http(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::StatusCode(_) => "O GitHub recusou a consulta. Tente mais tarde.".into(),
+        _ => "Sem conexão com o GitHub.".into(),
     }
+}
+
+/// GET de texto (a API do GitHub e o nightly-tag.txt).
+pub(crate) fn baixar(url: &str) -> Result<String, String> {
+    let mut r = agente().get(url).config().timeout_global(Some(Duration::from_secs(20))).build().call().map_err(erro_http)?;
+    r.body_mut().read_to_string().map_err(erro_http)
 }
 
 /// Abre no navegador as novidades da estável ou a página do build, onde ficam os arquivos para baixar.
@@ -197,6 +213,10 @@ pub fn iniciar(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(ESPERA_INICIAL);
+        let pasta = app.state::<Nucleo>().config().pasta_llama;
+        if !pasta.is_empty() {
+            crate::instalar::limpar_restos(Path::new(&pasta));
+        }
         loop {
             ronda(&app);
             std::thread::sleep(RONDA);

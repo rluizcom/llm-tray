@@ -75,6 +75,48 @@ const FASES = {
   erro: ['Erro', 'danger'],
 };
 
+// Aviso de versão nova e andamento da instalação. v: o aviso (ou null); ins: { fase, ... }
+const MB = 1024 * 1024;
+const ETAPAS = { conferindo: 'Conferindo o arquivo (SHA-256)…', extraindo: 'Extraindo…', testando: 'Testando o build novo…' };
+function notaVersao(v, ins) {
+  const f = ins?.fase ?? 'parado';
+  const andando = ['baixando', 'conferindo', 'extraindo', 'testando'].includes(f);
+  $('#nota-versao').hidden = !v && f === 'parado';
+  const botoes = { instalar: false, novidades: false, dispensar: false, cancelar: andando, pagina: false, fechar: false };
+  const barra = $('#versao-barra');
+  barra.hidden = !andando;
+  barra.classList.toggle('is-continua', andando && f !== 'baixando');
+  let titulo = '';
+  let texto = '';
+  if (andando) {
+    titulo = `Instalando o llama.cpp${v ? ` ${v.versao}` : ''}`;
+    if (f === 'baixando') {
+      texto = `Baixando ${ins.arquivo}: ${num(ins.feito / MB, 0)} de ${num(ins.total / MB, 0)} MB`;
+      barra.querySelector('i').style.width = `${(100 * ins.feito) / (ins.total || 1)}%`;
+    } else {
+      texto = ETAPAS[f];
+      barra.querySelector('i').style.width = '';
+    }
+  } else if (f === 'concluido') {
+    titulo = 'llama.cpp atualizado';
+    texto = ins.mensagem;
+    botoes.fechar = true;
+  } else if (f === 'erro') {
+    titulo = 'Não deu para instalar';
+    texto = ins.mensagem;
+    Object.assign(botoes, { instalar: !!v, pagina: !!v, fechar: true });
+  } else if (v) {
+    titulo = `Versão nova do llama.cpp: ${v.versao}`;
+    texto = `É o build ${v.build}; você usa o ${v.instalado}. Instalar baixa e instala sozinho, e a versão atual fica guardada para voltar.`
+      + (cfg?.acesso_rede ? ' O Windows vai pedir permissão para liberar o firewall da versão nova.' : '');
+    Object.assign(botoes, { instalar: true, novidades: true, dispensar: true });
+  }
+  $('#nota-versao-titulo').textContent = titulo;
+  $('#nota-versao-texto').textContent = texto;
+  $('#btn-versao-instalar').textContent = f === 'erro' ? 'Tentar de novo' : 'Instalar';
+  for (const [nome, ver] of Object.entries(botoes)) $(`#btn-versao-${nome}`).hidden = !ver;
+}
+
 function render(s) {
   const e = s.estado;
   const parado = e.fase === 'desligado' || e.fase === 'erro';
@@ -102,13 +144,7 @@ function render(s) {
     notaRam.textContent = `Pouca RAM disponível: ${num(s.ram.disponivel / GIB)} GiB. Feche algum programa; abaixo de ${num(s.critico_gib)} GiB o LLM é desligado.`;
   }
 
-  const v = s.atualizacao;
-  $('#nota-versao').hidden = !v;
-  if (v) {
-    $('#nota-versao-titulo').textContent = `Versão nova do llama.cpp: ${v.versao}`;
-    $('#nota-versao-texto').textContent = `É o build ${v.build}; você usa o ${v.instalado}. Extraia os arquivos numa pasta ${v.build}, ao lado da ${v.instalado}.`
-      + (cfg?.acesso_rede ? ' Depois, libere o firewall de novo nas configurações: a regra vale para uma versão só.' : '');
-  }
+  notaVersao(s.atualizacao, s.instalacao);
 
   const sel = $('#sel-modelo');
   sel.disabled = !parado || !modelos.length;
@@ -179,7 +215,12 @@ $('#btn-ligar').addEventListener('click', () => {
 $('#btn-chat').addEventListener('click', () => api.chat().catch(() => {}));
 $('#btn-log').addEventListener('click', () => api.abrirLog().catch(() => {}));
 $('#btn-limpar').addEventListener('click', () => api.limparErro().then(atualizar).catch(() => {}));
-$('#btn-versao-baixar').addEventListener('click', () => api.versaoAbrir(true).catch(() => {}));
+$('#btn-versao-instalar').addEventListener('click', () => api.versaoInstalar().catch((err) => {
+  $('#nota-versao-texto').textContent = String(err);
+}).then(() => setTimeout(atualizar, 150)));
+$('#btn-versao-cancelar').addEventListener('click', () => api.versaoCancelar().catch(() => {}));
+$('#btn-versao-pagina').addEventListener('click', () => api.versaoAbrir(true).catch(() => {}));
+$('#btn-versao-fechar').addEventListener('click', () => api.versaoFechar().then(atualizar).catch(() => {}));
 $('#btn-versao-novidades').addEventListener('click', () => api.versaoAbrir(false).catch(() => {}));
 $('#btn-versao-dispensar').addEventListener('click', () => api.versaoDispensar().then(atualizar).catch(() => {}));
 $('#btn-configurar').addEventListener('click', abrirConfig);

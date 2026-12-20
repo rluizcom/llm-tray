@@ -2,6 +2,7 @@ mod atualizacao;
 mod autostart;
 mod bandeja;
 mod config;
+mod instalar;
 mod janela;
 mod memoria;
 mod rede;
@@ -105,6 +106,8 @@ struct Status {
     critico_gib: f64,
     /// Versão nova do llama.cpp para avisar, se houver.
     atualizacao: Option<atualizacao::Info>,
+    /// Andamento da instalação da versão nova.
+    instalacao: instalar::Progresso,
 }
 
 #[tauri::command]
@@ -130,6 +133,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         aviso_gib: cfg.aviso_gib,
         critico_gib: cfg.critico_gib,
         atualizacao: atualizacao::aviso(&app),
+        instalacao: instalar::progresso(&app),
     })
 }
 
@@ -194,6 +198,22 @@ fn versao_dispensar(app: AppHandle) {
 #[tauri::command]
 fn versao_abrir(app: AppHandle, baixar: bool) {
     atualizacao::abrir(&app, baixar);
+}
+
+#[tauri::command]
+fn versao_instalar(app: AppHandle) -> Result<(), String> {
+    instalar::iniciar(&app)
+}
+
+#[tauri::command]
+fn versao_cancelar(app: AppHandle) {
+    instalar::cancelar(&app);
+}
+
+/// Fecha o aviso de concluído ou de erro da instalação.
+#[tauri::command]
+fn versao_fechar(app: AppHandle) {
+    instalar::fechar(&app);
 }
 
 #[tauri::command]
@@ -265,6 +285,7 @@ pub fn run() {
             app.manage(atualizacao::Atualizacao::nova(cfg_arquivo.with_file_name("atualizacao.json")));
             app.manage(Nucleo::novo(cfg_arquivo, log));
             app.manage(janela::Popup::default());
+            app.manage(instalar::Instalacao::default());
 
             let h = app.handle();
             autostart::corrigir_caminho();
@@ -306,6 +327,9 @@ pub fn run() {
             versao_conferir,
             versao_dispensar,
             versao_abrir,
+            versao_instalar,
+            versao_cancelar,
+            versao_fechar,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {
