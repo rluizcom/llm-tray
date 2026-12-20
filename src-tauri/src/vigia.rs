@@ -21,6 +21,7 @@ pub fn iniciar(app: &AppHandle) {
 }
 
 fn rodada(app: &AppHandle) {
+    crate::atualizacao::conferir_menu(app);
     let n = app.state::<Nucleo>();
     let cfg = n.config();
     let e = n.estado();

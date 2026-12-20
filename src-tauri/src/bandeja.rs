@@ -153,7 +153,7 @@ fn montar_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let sep3 = PredefinedMenuItem::separator(app)?;
 
     let menu = Menu::with_items(app, &[&estado, &sep1, &ligar, &outros, &desligar, &chat, &sep2, &janela, &sep3, &sair])?;
-    if let Some(v) = crate::atualizacao::aviso(app) {
+    if let Some(v) = crate::atualizacao::aviso_menu(app) {
         // Logo abaixo do "Abrir o LLM Tray"
         menu.insert(&MenuItem::with_id(app, "versao", format!("llama.cpp {} disponível", v.versao), true, None::<&str>)?, 8)?;
     }

@@ -39,12 +39,14 @@ struct Registro {
 pub struct Atualizacao {
     arquivo: PathBuf,
     reg: Mutex<Registro>,
+    /// Build do aviso que está no menu da bandeja agora (None sem aviso).
+    no_menu: Mutex<Option<String>>,
 }
 
 impl Atualizacao {
     pub fn nova(arquivo: PathBuf) -> Self {
         let reg = std::fs::read_to_string(&arquivo).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Self { arquivo, reg: Mutex::new(reg) }
+        Self { arquivo, reg: Mutex::new(reg), no_menu: Mutex::new(None) }
     }
 
     fn ler(&self) -> Registro {
@@ -104,6 +106,22 @@ pub fn aviso(app: &AppHandle) -> Option<Info> {
     }
     let r = app.state::<Atualizacao>().ler();
     Some(info(app)).filter(|i| i.nova && r.dispensado != r.build)
+}
+
+/// O aviso para o menu da bandeja, anotando o que o menu passa a mostrar.
+pub fn aviso_menu(app: &AppHandle) -> Option<Info> {
+    let a = aviso(app);
+    *app.state::<Atualizacao>().no_menu.lock().unwrap() = a.as_ref().map(|i| i.build.clone());
+    a
+}
+
+/// O aviso mudou sem o servidor mudar (pasta da versão nova extraída ou removida, aviso desligado):
+/// refaz o menu. A vigia chama a cada rodada; custa uma leitura da pasta do llama.cpp.
+pub fn conferir_menu(app: &AppHandle) {
+    let agora = aviso(app).map(|i| i.build);
+    if *app.state::<Atualizacao>().no_menu.lock().unwrap() != agora {
+        crate::mudou(app);
+    }
 }
 
 pub fn dispensar(app: &AppHandle) {
