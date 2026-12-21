@@ -74,6 +74,18 @@
             <select class="input" id="sel-modelo"></select>
             <p class="muted dica" id="dica-modelo"></p>
 
+            <span class="rotulo" id="rotulo-perfil">Raciocínio</span>
+            <div class="seg seg-perfil" id="seg-perfil" role="group" aria-labelledby="rotulo-perfil">
+              <button type="button" data-perfil="rapido">Rápido</button>
+              <button type="button" data-perfil="equilibrado">Equilibrado</button>
+              <button type="button" data-perfil="pensar">Pensar</button>
+            </div>
+            <p class="muted dica" id="dica-perfil"></p>
+            <div class="note is-warn" id="nota-perfil" hidden>
+              <p id="nota-perfil-texto"></p>
+              <div class="nota-acoes"><button class="btn" type="button" id="btn-religar">Religar agora</button></div>
+            </div>
+
             <div class="acoes">
               <button class="btn btn-primary" type="button" id="btn-ligar">Ligar</button>
               <button class="btn" type="button" id="btn-chat" disabled>
@@ -192,7 +204,7 @@
           <label class="campo"><span>Porta</span><input class="input" data-cfg="porta" type="number" min="1024" max="65535"></label>
           <label class="campo"><span>Cache de prompt (MiB)</span><input class="input" data-cfg="cache_ram_mib" type="number" min="0" max="65536" step="256"></label>
           <label class="campo"><span>Threads</span><input class="input" data-cfg="threads" type="number" min="1" max="256"></label>
-          <label class="campo campo-largo"><span>Limite de raciocínio (tokens; -1 sem limite, 0 desliga)</span><input class="input" data-cfg="orcamento_raciocinio" type="number" min="-1" step="500"></label>
+          <label class="campo campo-largo"><span>Limite do perfil Equilibrado (tokens de raciocínio)</span><input class="input" data-cfg="orcamento_raciocinio" type="number" min="64" max="65536" step="256"></label>
         </div>
         <p class="muted dica">O cache de prompt guarda as conversas que saíram da memória ativa, para a volta a elas não reler tudo. Cada conversa ocupa ~0,13 MiB por token: 1024 MiB guardam uma de até ~7.700 tokens, e uma com 16 mil precisa de ~2,1 GiB. Dentro da mesma conversa ele não faz diferença.</p>
       </section>

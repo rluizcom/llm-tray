@@ -16,6 +16,12 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
 - **Avisa quando sai versão nova do llama.cpp:** consulta o GitHub uma vez por semana (dá para desligar) e compara o build da versão estável com o da pasta em uso. Os builds diários ficam de fora. Cada versão gera uma notificação do Windows, e o popup mostra as novidades e o botão Instalar.
 - **Instala a versão nova com um clique:** escolhe o build pela placa e pelo driver (o CUDA mais novo que o driver aceita, senão Vulkan, senão CPU), baixa, confere o SHA-256 informado pelo GitHub, extrai numa pasta provisória, testa (`--list-devices`) e só então dá o nome `b<build>`. O runtime do CUDA (~530 MB, igual em todos os builds da mesma versão do CUDA) fica numa pasta `cuda-<versão>` compartilhada, passada ao servidor pelo PATH. Ficam a versão atual e a anterior; as mais velhas e os `cuda-*` sem uso são apagados.
+- **Perfis de raciocínio** (no popup e no submenu "Raciocínio" da bandeja), escolhidos ao ligar:
+  - **Rápido:** sem raciocínio (`--reasoning off`);
+  - **Equilibrado:** raciocina até um limite de tokens (2.048 por padrão, nas configurações) e depois é obrigado a responder (`--reasoning-budget`);
+  - **Pensar:** sem limite.
+
+  O perfil é só o padrão do servidor: o chat do `llama-server` e quem usa a API ainda podem ligar o raciocínio ou pedir um limite maior por conversa. Trocar com o servidor ligado pergunta se religa agora, com o mesmo modelo. Uma configuração antiga, só com o limite de raciocínio, vira o perfil que faz o mesmo (-1 é o Pensar, 0 é o Rápido e um limite é o Equilibrado).
 - **Gerencia os modelos** (botão "Gerenciar modelos" no popup):
   - lista os da pasta com o tamanho e se cabem agora pela regra da margem, e apaga de vez, com confirmação. Recusa apagar o modelo ligado, e se o apagado era o padrão, o padrão fica vazio;
   - busca repositórios GGUF no Hugging Face pelo nome (os mais baixados primeiro), ou abre direto um link ou `publicador/repositório`. As quantizações aparecem da menor para a maior, com o que cabe, e a maior que cabe fica destacada;

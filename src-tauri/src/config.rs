@@ -4,6 +4,33 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+/// Quanto o modelo raciocina antes de responder. Vale como padrão do servidor: o chat do llama-server
+/// e quem usa a API ainda podem pedir outra coisa por conversa.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Perfil {
+    /// Sem raciocínio.
+    Rapido,
+    /// Raciocina até o limite de tokens e depois é obrigado a responder.
+    #[default]
+    Equilibrado,
+    /// Sem limite.
+    Pensar,
+}
+
+impl Perfil {
+    pub fn nome(self) -> &'static str {
+        match self {
+            Perfil::Rapido => "Rápido",
+            Perfil::Equilibrado => "Equilibrado",
+            Perfil::Pensar => "Pensar",
+        }
+    }
+}
+
+/// Limite do perfil Equilibrado quando não há outro configurado.
+pub const LIMITE_EQUILIBRADO: i32 = 2048;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -18,7 +45,9 @@ pub struct Config {
     /// Cache de prompt na RAM, em MiB. O padrão do llama-server é 8192, que fez o processo crescer ~6,5 GiB.
     pub cache_ram_mib: u32,
     pub threads: u32,
-    /// Tokens de raciocínio; -1 sem limite, 0 desliga.
+    /// Perfil de raciocínio usado ao ligar.
+    pub perfil: Perfil,
+    /// Limite de tokens de raciocínio do perfil Equilibrado.
     pub orcamento_raciocinio: i32,
     /// RAM que tem de sobrar depois de carregar, em GiB.
     pub margem_gib: f64,
@@ -44,7 +73,8 @@ impl Default for Config {
             porta: 8089,
             cache_ram_mib: 1024,
             threads: 6,
-            orcamento_raciocinio: -1,
+            perfil: Perfil::Equilibrado,
+            orcamento_raciocinio: LIMITE_EQUILIBRADO,
             margem_gib: 8.0,
             aviso_gib: 5.0,
             critico_gib: 3.0,
@@ -57,10 +87,27 @@ impl Default for Config {
 
 impl Config {
     pub fn carregar(arquivo: &Path) -> Self {
-        std::fs::read_to_string(arquivo)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        std::fs::read_to_string(arquivo).ok().and_then(|t| Self::de_json(&t)).unwrap_or_default()
+    }
+
+    /// Lê o JSON. Configuração de antes dos perfis (só com o limite de raciocínio) vira o perfil que
+    /// faz o mesmo: -1 (sem limite) é o Pensar, 0 é o Rápido e um limite é o Equilibrado com ele.
+    fn de_json(texto: &str) -> Option<Self> {
+        let valor: serde_json::Value = serde_json::from_str(texto).ok()?;
+        let mut c: Config = serde_json::from_value(valor.clone()).ok()?;
+        if valor.get("perfil").is_none() {
+            if let Some(o) = valor.get("orcamento_raciocinio").and_then(|v| v.as_i64()) {
+                c.perfil = match o {
+                    o if o < 0 => Perfil::Pensar,
+                    0 => Perfil::Rapido,
+                    _ => Perfil::Equilibrado,
+                };
+                if o <= 0 {
+                    c.orcamento_raciocinio = LIMITE_EQUILIBRADO;
+                }
+            }
+        }
+        Some(c)
     }
 
     pub fn salvar(&self, arquivo: &Path) -> Result<(), String> {
@@ -81,7 +128,7 @@ impl Config {
         if self.porta < 1024 { self.porta = d.porta; }
         if self.cache_ram_mib > 65_536 { self.cache_ram_mib = d.cache_ram_mib; }
         if !(1..=256).contains(&self.threads) { self.threads = d.threads; }
-        if self.orcamento_raciocinio < -1 { self.orcamento_raciocinio = -1; }
+        if !(64..=65_536).contains(&self.orcamento_raciocinio) { self.orcamento_raciocinio = LIMITE_EQUILIBRADO; }
         if !(0.0..=64.0).contains(&self.margem_gib) { self.margem_gib = d.margem_gib; }
         if !(0.5..=64.0).contains(&self.critico_gib) { self.critico_gib = d.critico_gib; }
         if !(self.critico_gib..=64.0).contains(&self.aviso_gib) { self.aviso_gib = self.critico_gib + 2.0; }
@@ -105,7 +152,23 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
-    use super::Config;
+    use super::{Config, Perfil, LIMITE_EQUILIBRADO};
+
+    #[test]
+    fn configuracao_antiga_vira_o_perfil_que_faz_o_mesmo() {
+        let c = Config::de_json(r#"{"orcamento_raciocinio": -1}"#).unwrap();
+        assert_eq!((c.perfil, c.orcamento_raciocinio), (Perfil::Pensar, LIMITE_EQUILIBRADO));
+        let c = Config::de_json(r#"{"orcamento_raciocinio": 0}"#).unwrap();
+        assert_eq!((c.perfil, c.orcamento_raciocinio), (Perfil::Rapido, LIMITE_EQUILIBRADO));
+        let c = Config::de_json(r#"{"orcamento_raciocinio": 3000}"#).unwrap();
+        assert_eq!((c.perfil, c.orcamento_raciocinio), (Perfil::Equilibrado, 3000));
+        // Com o perfil gravado, ele manda
+        let c = Config::de_json(r#"{"perfil": "rapido", "orcamento_raciocinio": 3000}"#).unwrap();
+        assert_eq!((c.perfil, c.orcamento_raciocinio), (Perfil::Rapido, 3000));
+        // Configuração nova
+        let c = Config::de_json("{}").unwrap();
+        assert_eq!((c.perfil, c.orcamento_raciocinio), (Perfil::Equilibrado, LIMITE_EQUILIBRADO));
+    }
 
     #[test]
     fn normaliza_limites_invertidos() {

@@ -119,6 +119,24 @@ function notaVersao(v, ins) {
   for (const [nome, ver] of Object.entries(botoes)) $(`#btn-versao-${nome}`).hidden = !ver;
 }
 
+// Perfil de raciocínio: o escolhido, o que ele faz e, com o servidor ligado em outro, o religar
+const PERFIS = { rapido: 'Rápido', equilibrado: 'Equilibrado', pensar: 'Pensar' };
+function mostrarPerfil(s) {
+  for (const b of $$('#seg-perfil button')) b.setAttribute('aria-pressed', String(b.dataset.perfil === s.perfil));
+  const limite = s.limite_raciocinio.toLocaleString('pt-BR');
+  $('#dica-perfil').textContent = {
+    rapido: 'Responde direto, sem pensar antes. Para perguntas simples e textos curtos.',
+    equilibrado: `Pensa até ${limite} tokens e então responde.`,
+    pensar: 'Pensa o quanto precisar. Para problemas difíceis; pode levar minutos.',
+  }[s.perfil] + ' No chat, cada conversa ainda pode mudar isso.';
+  const e = s.estado;
+  const outro = e.fase === 'ligado' && e.perfil && e.perfil !== s.perfil;
+  $('#nota-perfil').hidden = !outro;
+  if (outro) {
+    $('#nota-perfil-texto').textContent = `O servidor está no perfil ${PERFIS[e.perfil]}. O ${PERFIS[s.perfil]} entra ao religar, e o servidor fica fora do ar por uns 20 segundos.`;
+  }
+}
+
 function render(s) {
   const e = s.estado;
   const parado = e.fase === 'desligado' || e.fase === 'erro';
@@ -147,6 +165,7 @@ function render(s) {
   }
 
   notaVersao(s.atualizacao, s.instalacao);
+  mostrarPerfil(s);
   gerencia.renderDownload(s.download);
 
   const sel = $('#sel-modelo');
@@ -228,6 +247,13 @@ $('#btn-versao-fechar').addEventListener('click', () => api.versaoFechar().then(
 $('#btn-versao-novidades').addEventListener('click', () => api.versaoAbrir(false).catch(() => {}));
 $('#btn-versao-dispensar').addEventListener('click', () => api.versaoDispensar().then(atualizar).catch(() => {}));
 $('#btn-configurar').addEventListener('click', abrirConfig);
+for (const b of $$('#seg-perfil button')) {
+  b.addEventListener('click', () => api.perfilDefinir(b.dataset.perfil).then(atualizar).catch(() => {}));
+}
+$('#btn-religar').addEventListener('click', () => {
+  $('#btn-religar').disabled = true;
+  api.religar().catch(() => {}).finally(() => setTimeout(() => { $('#btn-religar').disabled = false; atualizar(); }, 400));
+});
 $('#btn-modelos').addEventListener('click', () => gerencia.abrir());
 $('#btn-config').addEventListener('click', abrirConfig);
 

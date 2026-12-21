@@ -2,7 +2,7 @@
 //! opções que economizam memória, ler o log (pronto, tok/s, erro) e desligar. Também adota um servidor
 //! ligado por fora (os scripts antigos), que passa a ser vigiado.
 
-use crate::config::Config;
+use crate::config::{Config, Perfil};
 use crate::memoria::{self, Processo, Ram, Vram, GIB, SEM_JANELA};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -42,6 +42,8 @@ pub struct Estado {
     pub avisou: bool,
     /// Ligado aceitando conexões da rede (com a chave de API).
     pub na_rede: bool,
+    /// Perfil de raciocínio com que o app ligou o servidor (None no adotado: não dá para saber).
+    pub perfil: Option<Perfil>,
     #[serde(skip)]
     pub desligando: bool,
     /// Abrir o chat no navegador assim que o servidor ficar pronto (--ligar --chat).
@@ -61,6 +63,7 @@ impl Default for Estado {
             erro: None,
             avisou: false,
             na_rede: false,
+            perfil: None,
             desligando: false,
             abrir_chat: false,
         }
@@ -351,12 +354,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         "--flash-attn".into(), "auto".into(),
         "--cache-ram".into(), cfg.cache_ram_mib.to_string(),
     ];
-    if cfg.orcamento_raciocinio >= 0 {
-        args.extend([
-            "--reasoning-budget".into(), cfg.orcamento_raciocinio.to_string(),
-            "--reasoning-budget-message".into(), "Thinking budget reached. Write the complete final answer now.".into(),
-        ]);
-    }
+    args.extend(args_raciocinio(&cfg));
 
     if cfg.acesso_rede {
         // Por arquivo, e não por argumento: a linha de comando de um processo qualquer um no PC lê
@@ -389,7 +387,15 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     }
     {
         let mut e = n.estado.lock().unwrap();
-        *e = Estado { fase: Fase::Ligando, modelo: Some(modelo), pid: Some(pid), abrir_chat, na_rede: cfg.acesso_rede, ..Estado::default() };
+        *e = Estado {
+            fase: Fase::Ligando,
+            modelo: Some(modelo),
+            pid: Some(pid),
+            abrir_chat,
+            na_rede: cfg.acesso_rede,
+            perfil: Some(cfg.perfil),
+            ..Estado::default()
+        };
     }
     crate::mudou(app);
 
@@ -424,6 +430,40 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         }
     });
     Ok(())
+}
+
+/// Opções de raciocínio do perfil. São o padrão do servidor: um pedido ainda pode ligar o raciocínio
+/// (enable_thinking) ou pedir um limite maior (thinking_budget_tokens), medido no b13368.
+pub fn args_raciocinio(cfg: &Config) -> Vec<String> {
+    match cfg.perfil {
+        Perfil::Rapido => vec!["--reasoning".into(), "off".into()],
+        Perfil::Equilibrado => vec![
+            "--reasoning-budget".into(),
+            cfg.orcamento_raciocinio.to_string(),
+            "--reasoning-budget-message".into(),
+            "Thinking budget reached. Write the complete final answer now.".into(),
+        ],
+        Perfil::Pensar => Vec::new(),
+    }
+}
+
+/// Desliga e liga de novo com o mesmo modelo, para valer uma configuração nova (o perfil).
+pub fn religar(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let n = app.state::<Nucleo>();
+        let e = n.estado();
+        let Some(modelo) = e.modelo else { return };
+        desligar(&app);
+        // O processo leva um instante para sair e devolver a memória e a porta (o adotado não tem
+        // thread esperando por ele: confere pelo próprio processo)
+        let vivo = |pid: Option<u32>| pid.is_some_and(|p| memoria::caminho(p).is_some());
+        let inicio = Instant::now();
+        while (n.estado().pid.is_some() || vivo(e.pid)) && inicio.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        ligar(&app, Some(modelo), false);
+    });
 }
 
 /// Lê o stderr do servidor: grava no log, marca "pronto" e guarda a velocidade da última resposta.
@@ -676,6 +716,17 @@ mod tests {
         assert_eq!(tokens_por_segundo(gen), Some(20.49));
         assert_eq!(tokens_por_segundo(pre), Some(35.05));
         assert_eq!(tokens_por_segundo("listening on http://127.0.0.1:8089"), None);
+    }
+
+    #[test]
+    fn cada_perfil_passa_as_suas_opcoes() {
+        use crate::config::{Config, Perfil};
+        let c = |perfil| Config { perfil, orcamento_raciocinio: 1500, ..Config::default() };
+        assert_eq!(args_raciocinio(&c(Perfil::Rapido)), ["--reasoning", "off"]);
+        let eq = args_raciocinio(&c(Perfil::Equilibrado));
+        assert_eq!(&eq[..2], ["--reasoning-budget", "1500"]);
+        assert_eq!(eq[2], "--reasoning-budget-message");
+        assert!(args_raciocinio(&c(Perfil::Pensar)).is_empty());
     }
 
     #[test]

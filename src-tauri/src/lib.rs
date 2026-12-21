@@ -10,7 +10,7 @@ mod rede;
 mod servidor;
 mod vigia;
 
-use config::Config;
+use config::{Config, Perfil};
 use memoria::{Processo, Ram, Vram};
 use serde::Serialize;
 use servidor::{Estado, Modelo, Nucleo};
@@ -111,6 +111,9 @@ struct Status {
     instalacao: instalar::Progresso,
     /// Andamento do download de modelo.
     download: modelos::Progresso,
+    /// Perfil de raciocínio escolhido (o do servidor ligado está em estado.perfil) e o limite do Equilibrado.
+    perfil: Perfil,
+    limite_raciocinio: i32,
 }
 
 #[tauri::command]
@@ -138,6 +141,8 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         atualizacao: atualizacao::aviso(&app),
         instalacao: instalar::progresso(&app),
         download: modelos::progresso(&app),
+        perfil: cfg.perfil,
+        limite_raciocinio: cfg.orcamento_raciocinio,
     })
 }
 
@@ -182,6 +187,29 @@ fn abrir_pasta_modelos(app: AppHandle) {
     if let Some(p) = app.state::<Nucleo>().config().modelos().filter(|p| p.is_dir()) {
         abrir_url(&p.to_string_lossy());
     }
+}
+
+/// Grava o perfil de raciocínio escolhido. Com o servidor ligado em outro perfil, a troca só vale
+/// ao religar: quem chama decide se religa agora.
+pub fn definir_perfil(app: &AppHandle, perfil: Perfil) -> Result<(), String> {
+    let n = app.state::<Nucleo>();
+    let mut cfg = n.config();
+    cfg.perfil = perfil;
+    cfg.salvar(&n.cfg_arquivo)?;
+    *n.cfg.lock().unwrap() = cfg;
+    mudou(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn perfil_definir(app: AppHandle, perfil: Perfil) -> Result<(), String> {
+    definir_perfil(&app, perfil)
+}
+
+/// Desliga e liga de novo com o mesmo modelo (para o perfil novo valer).
+#[tauri::command]
+fn religar(app: AppHandle) {
+    servidor::religar(&app);
 }
 
 #[tauri::command]
@@ -382,6 +410,8 @@ pub fn run() {
             modelo_fechar,
             modelo_apagar,
             abrir_pasta_modelos,
+            perfil_definir,
+            religar,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

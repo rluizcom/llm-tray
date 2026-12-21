@@ -37,6 +37,8 @@ export const api = {
   modeloFechar: () => call('modelo_fechar'),
   modeloApagar: (caminho) => call('modelo_apagar', { caminho }),
   abrirPastaModelos: () => call('abrir_pasta_modelos'),
+  perfilDefinir: (perfil) => call('perfil_definir', { perfil }),
+  religar: () => call('religar'),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),
