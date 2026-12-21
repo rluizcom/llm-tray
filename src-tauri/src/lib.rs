@@ -5,6 +5,7 @@ mod config;
 mod instalar;
 mod janela;
 mod memoria;
+mod modelos;
 mod rede;
 mod servidor;
 mod vigia;
@@ -108,6 +109,8 @@ struct Status {
     atualizacao: Option<atualizacao::Info>,
     /// Andamento da instalação da versão nova.
     instalacao: instalar::Progresso,
+    /// Andamento do download de modelo.
+    download: modelos::Progresso,
 }
 
 #[tauri::command]
@@ -134,12 +137,51 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         critico_gib: cfg.critico_gib,
         atualizacao: atualizacao::aviso(&app),
         instalacao: instalar::progresso(&app),
+        download: modelos::progresso(&app),
     })
 }
 
 #[tauri::command]
 async fn modelos(app: AppHandle) -> Vec<Modelo> {
     servidor::listar_modelos(&app.state::<Nucleo>().config())
+}
+
+#[tauri::command]
+async fn hf_buscar(termo: String) -> Result<Vec<modelos::Repo>, String> {
+    modelos::buscar(&termo)
+}
+
+#[tauri::command]
+async fn hf_arquivos(app: AppHandle, repo: String) -> Result<Vec<modelos::Arquivo>, String> {
+    modelos::arquivos(&app, &repo)
+}
+
+#[tauri::command]
+fn modelo_baixar(app: AppHandle, repo: String, nome: String) -> Result<(), String> {
+    modelos::iniciar(&app, repo, nome)
+}
+
+#[tauri::command]
+fn modelo_cancelar(app: AppHandle) {
+    modelos::cancelar(&app);
+}
+
+/// Fecha o aviso de concluído ou de erro do download.
+#[tauri::command]
+fn modelo_fechar(app: AppHandle) {
+    modelos::fechar(&app);
+}
+
+#[tauri::command]
+fn modelo_apagar(app: AppHandle, caminho: String) -> Result<String, String> {
+    modelos::apagar(&app, &caminho)
+}
+
+#[tauri::command]
+fn abrir_pasta_modelos(app: AppHandle) {
+    if let Some(p) = app.state::<Nucleo>().config().modelos().filter(|p| p.is_dir()) {
+        abrir_url(&p.to_string_lossy());
+    }
 }
 
 #[tauri::command]
@@ -286,12 +328,15 @@ pub fn run() {
             app.manage(Nucleo::novo(cfg_arquivo, log));
             app.manage(janela::Popup::default());
             app.manage(instalar::Instalacao::default());
+            app.manage(modelos::Downloads::default());
 
             let h = app.handle();
             autostart::corrigir_caminho();
             bandeja::criar(h)?;
             vigia::iniciar(h);
             atualizacao::iniciar(h);
+            let h2 = h.clone();
+            std::thread::spawn(move || modelos::limpar_restos(&h2));
 
             // Aberto à mão, ou sem configuração: mostra a janela. Pelo "abrir com o Windows" ou com um
             // comando de linha: só a bandeja.
@@ -330,6 +375,13 @@ pub fn run() {
             versao_instalar,
             versao_cancelar,
             versao_fechar,
+            hf_buscar,
+            hf_arquivos,
+            modelo_baixar,
+            modelo_cancelar,
+            modelo_fechar,
+            modelo_apagar,
+            abrir_pasta_modelos,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

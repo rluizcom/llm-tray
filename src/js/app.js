@@ -1,6 +1,7 @@
 // Janela do LLM Tray: estado do servidor, escolha do modelo, memória e configurações.
 
 import { api } from './api.js';
+import { iniciarModelos } from './modelos.js';
 import { applyAppearance, bindAppearance, loadConfig, saveConfig, showVersion } from './settings.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -38,7 +39,8 @@ async function carregarModelos() {
 }
 
 function rotuloModelo(m) {
-  return `${m.nome} · ${num(m.bytes / GIB)} GiB${m.caminho === cfg?.modelo_padrao ? ' (padrão)' : ''}`;
+  const tam = m.bytes < GIB ? `${num(m.bytes / 2 ** 20, 0)} MiB` : `${num(m.bytes / GIB)} GiB`;
+  return `${m.nome} · ${tam}${m.caminho === cfg?.modelo_padrao ? ' (padrão)' : ''}`;
 }
 
 function preencherModelos() {
@@ -145,6 +147,7 @@ function render(s) {
   }
 
   notaVersao(s.atualizacao, s.instalacao);
+  gerencia.renderDownload(s.download);
 
   const sel = $('#sel-modelo');
   sel.disabled = !parado || !modelos.length;
@@ -191,6 +194,7 @@ function render(s) {
   $('#st-porta').title = e.na_rede ? 'Aceitando conexões da rede local e do Tailscale, com a chave de API' : '';
 
   dicaModelo();
+  gerencia.atualizarLista();
 }
 
 async function atualizar() {
@@ -224,7 +228,16 @@ $('#btn-versao-fechar').addEventListener('click', () => api.versaoFechar().then(
 $('#btn-versao-novidades').addEventListener('click', () => api.versaoAbrir(false).catch(() => {}));
 $('#btn-versao-dispensar').addEventListener('click', () => api.versaoDispensar().then(atualizar).catch(() => {}));
 $('#btn-configurar').addEventListener('click', abrirConfig);
+$('#btn-modelos').addEventListener('click', () => gerencia.abrir());
 $('#btn-config').addEventListener('click', abrirConfig);
+
+// ---- Gerência dos modelos ----
+
+const gerencia = iniciarModelos({
+  estado: () => ({ modelos, cfg, ultimo }),
+  recarregar: carregarModelos,
+  aoMudarAltura: () => ajustarAltura(),
+});
 
 // ---- Configurações ----
 
@@ -414,12 +427,13 @@ function ajustarAltura() {
   // A borda do cartão (só no alto contraste) também conta, senão sobra rolagem de 2 px
   const borda = main.offsetHeight - main.clientHeight;
   const conteudo = $('.topo').offsetHeight + $('.painel').offsetHeight + borda + $('.statusbar').offsetHeight;
-  api.ajustarPopup($('#config').open ? Math.max(conteudo, ALTURA_CONFIG) : conteudo).catch(() => {});
+  const dialogo = $('#config').open || $('#modelos').open;
+  api.ajustarPopup(dialogo ? Math.max(conteudo, ALTURA_CONFIG) : conteudo).catch(() => {});
 }
 new ResizeObserver(ajustarAltura).observe($('.painel'));
 $('#config').addEventListener('close', ajustarAltura);
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && !$('#config').open) api.esconderPopup().catch(() => {});
+  if (ev.key === 'Escape' && !$('#config').open && !$('#modelos').open) api.esconderPopup().catch(() => {});
 });
 
 setInterval(() => { if (!document.hidden) atualizar(); }, 1500);

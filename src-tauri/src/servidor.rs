@@ -179,7 +179,7 @@ pub struct Modelo {
     pub estimativa_gib: f64,
 }
 
-/// GGUFs da pasta de modelos, com subpastas (até 4 níveis). O mmproj (visão) não é modelo para carregar sozinho.
+/// GGUFs da pasta de modelos, com subpastas (até 4 níveis). Visão (mmproj) e mtp não são modelos para carregar sozinhos.
 pub fn listar_modelos(cfg: &Config) -> Vec<Modelo> {
     let Some(raiz) = cfg.modelos() else { return Vec::new() };
     let mut lista = Vec::new();
@@ -200,10 +200,18 @@ fn juntar_gguf(raiz: &Path, dir: &Path, nivel: u32, contexto: u32, lista: &mut V
         }
         let nome = e.file_name().to_string_lossy().to_string();
         let Some(base) = nome.strip_suffix(".gguf") else { continue };
-        if base.to_lowercase().contains("mmproj") {
+        if crate::modelos::acessorio(base) {
             continue;
         }
-        let bytes = e.metadata().map(|m| m.len()).unwrap_or(0);
+        // Modelo dividido: aparece uma vez, pela parte 1 (é ela que o llama-server recebe), com o tamanho somado
+        let (base, bytes) = match crate::modelos::parte_de(base) {
+            Some((_, n, _)) if n != 1 => continue,
+            Some((nome, _, _)) => {
+                let partes = crate::modelos::arquivos_do_modelo(&p);
+                (nome, partes.iter().filter_map(|a| std::fs::metadata(a).ok()).map(|m| m.len()).sum())
+            }
+            None => (base, e.metadata().map(|m| m.len()).unwrap_or(0)),
+        };
         let origem = p
             .parent()
             .and_then(|pai| pai.strip_prefix(raiz).ok())

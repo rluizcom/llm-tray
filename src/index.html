@@ -57,7 +57,20 @@
               </div>
             </div>
 
-            <label class="rotulo" for="sel-modelo">Modelo</label>
+            <div class="note nota-dl" hidden>
+              <p><b class="dl-titulo"></b></p>
+              <p class="nota-detalhe dl-texto"></p>
+              <div class="progress versao-barra dl-barra" hidden><i></i></div>
+              <div class="nota-acoes">
+                <button class="btn btn-ghost" type="button" data-dl="cancelar">Cancelar</button>
+                <button class="btn btn-ghost" type="button" data-dl="fechar">Fechar</button>
+              </div>
+            </div>
+
+            <div class="linha-rotulo">
+              <label class="rotulo" for="sel-modelo">Modelo</label>
+              <button class="btn btn-ghost btn-mini" type="button" id="btn-modelos">Gerenciar modelos</button>
+            </div>
             <select class="input" id="sel-modelo"></select>
             <p class="muted dica" id="dica-modelo"></p>
 
@@ -102,6 +115,46 @@
     <span id="st-porta"></span>
     <span class="st-right" id="st-versao"></span>
   </footer>
+
+  <dialog id="modelos" class="dialog dialog-wide" aria-labelledby="modelos-titulo">
+    <header>
+      <h2 id="modelos-titulo" class="display">Modelos</h2>
+      <button class="icon-btn" type="button" id="btn-modelos-fechar" aria-label="Fechar">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+
+    <section>
+      <div class="section-label">Na pasta</div>
+      <ul class="lista-modelos" id="lista-modelos"></ul>
+      <p class="muted dica" id="modelos-msg" role="status"></p>
+      <div class="nota-acoes"><button class="btn btn-ghost" type="button" id="btn-abrir-pasta">Abrir a pasta</button></div>
+    </section>
+
+    <section>
+      <div class="section-label">Baixar do Hugging Face</div>
+      <div class="note nota-dl" hidden>
+        <p><b class="dl-titulo"></b></p>
+        <p class="nota-detalhe dl-texto"></p>
+        <div class="progress versao-barra dl-barra" hidden><i></i></div>
+        <div class="nota-acoes">
+          <button class="btn btn-ghost" type="button" data-dl="cancelar">Cancelar</button>
+          <button class="btn btn-ghost" type="button" data-dl="fechar">Fechar</button>
+        </div>
+      </div>
+      <form class="linha-pasta linha-busca" id="form-hf">
+        <input class="input" id="hf-busca" type="search" spellcheck="false" autocomplete="off" aria-label="Buscar no Hugging Face" placeholder="Nome, link ou publicador/repositório">
+        <button class="btn" type="submit" id="btn-hf-buscar">Procurar</button>
+      </form>
+      <div class="hf-repo" id="hf-repo-linha" hidden>
+        <button class="btn btn-ghost btn-mini" type="button" id="btn-hf-voltar">← Resultados</button>
+        <code id="hf-repo"></code>
+      </div>
+      <p class="muted dica" id="hf-msg" role="status"></p>
+      <ul class="lista-modelos" id="hf-lista"></ul>
+      <p class="muted dica">"Cabe" segue a mesma conta do Ligar: o arquivo mais o contexto, na RAM livre mais a VRAM livre, deixando a margem. Fica de fora a parte de visão (mmproj) e os repositórios que pedem login.</p>
+    </section>
+  </dialog>
 
   <dialog id="config" class="dialog dialog-wide" aria-labelledby="config-titulo">
     <form method="dialog" id="form-config">

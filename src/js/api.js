@@ -30,6 +30,13 @@ export const api = {
   versaoInstalar: () => call('versao_instalar'),
   versaoCancelar: () => call('versao_cancelar'),
   versaoFechar: () => call('versao_fechar'),
+  hfBuscar: (termo) => call('hf_buscar', { termo }),
+  hfArquivos: (repo) => call('hf_arquivos', { repo }),
+  modeloBaixar: (repo, nome) => call('modelo_baixar', { repo, nome }),
+  modeloCancelar: () => call('modelo_cancelar'),
+  modeloFechar: () => call('modelo_fechar'),
+  modeloApagar: (caminho) => call('modelo_apagar', { caminho }),
+  abrirPastaModelos: () => call('abrir_pasta_modelos'),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),

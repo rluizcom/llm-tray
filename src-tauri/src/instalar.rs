@@ -484,7 +484,7 @@ fn limpar_versoes(app: &AppHandle, pasta: &Path) -> Vec<String> {
     apagadas
 }
 
-fn livre_em(pasta: &Path) -> Option<u64> {
+pub(crate) fn livre_em(pasta: &Path) -> Option<u64> {
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let largo: Vec<u16> = pasta.as_os_str().to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
     let mut livre = 0u64;

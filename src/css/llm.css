@@ -87,7 +87,40 @@ select.input option { background: var(--surface); color: var(--text); }
 #firewall-txt.is-ok { color: var(--ok, var(--text)); }
 #firewall-txt.is-warn, #versao-txt.is-warn { color: var(--warn); }
 
+/* Gerência dos modelos */
+.linha-rotulo { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); }
+.btn-mini { height: 24px; padding: 0 8px; font-size: var(--fs-xs); white-space: nowrap; flex: none; }
+.lista-modelos { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.lista-modelos > li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-2); padding: 7px 8px 7px 10px;
+  border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.lista-modelos > li.vazio { color: var(--muted); font-size: var(--fs-sm); background: none; padding-left: 0; }
+.lista-modelos > li.is-sugerido { box-shadow: inset 3px 0 0 var(--accent); }
+.lista-modelos .btn { height: 26px; flex: none; }
+.lm-info { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.lm-info b { font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
+.lm-info span { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.lm-tags { display: flex; gap: 4px; margin-bottom: 2px; }
+.lm-confirma { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; font-size: var(--fs-xs); }
+.lm-confirma span { flex: 1 1 100%; color: var(--danger); }
+.lm-repo {
+  display: grid; gap: 1px; width: 100%; padding: 7px 8px 7px 10px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.lm-repo:hover { background: var(--surface-3); }
+.lm-repo b { font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
+.lm-repo span { font-size: var(--fs-xs); }
+.lista-modelos > li:has(> .lm-repo) { padding: 0; }
+.linha-busca { margin-top: 6px; }
+.hf-repo { display: flex; align-items: center; gap: var(--sp-2); margin-top: 8px; min-width: 0; }
+.hf-repo code { font: var(--fs-xs) var(--font-family-3); overflow-wrap: anywhere; }
+.dialog .nota-dl { margin: 6px 0 4px; }
+#modelos-msg.is-warn, #hf-msg.is-warn { color: var(--warn); }
+
 @media (forced-colors: active) {
+  .lista-modelos > li { border: 1px solid CanvasText; }
+  .lista-modelos > li.is-sugerido { border-width: 1px 1px 1px 4px; box-shadow: none; }
   /* Os blocos de número se separavam pelo fundo, que o alto contraste tira */
   .stats div { border: 1px solid CanvasText; }
   .medidor-barra i, .marca { forced-color-adjust: none; }
