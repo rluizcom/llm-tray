@@ -67,7 +67,8 @@ select.input option { background: var(--surface); color: var(--text); }
 .linha-pasta .input { flex: 1; font-size: var(--fs-sm); }
 .grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px var(--sp-3); margin: 6px 0 8px; }
 .grade-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.campo { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+/* Rótulo que quebra em duas linhas sobe; os campos da mesma fileira ficam alinhados embaixo */
+.campo { display: grid; grid-template-rows: 1fr auto; align-items: end; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
 .campo-largo { grid-column: 1 / -1; }
 .linha-check { margin: 6px 0 4px; }
 .linha-versao { margin-top: var(--sp-4); }
