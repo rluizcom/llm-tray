@@ -61,6 +61,8 @@ pub struct Config {
     pub chave_api: String,
     /// Consulta o GitHub uma vez por semana e avisa quando sai versão estável nova do llama.cpp.
     pub avisar_versao: bool,
+    /// Versão do llama.cpp fixada (subpasta "b12977"), para voltar à anterior. Vazio: a mais nova.
+    pub versao_fixa: String,
 }
 
 impl Default for Config {
@@ -81,6 +83,7 @@ impl Default for Config {
             acesso_rede: false,
             chave_api: String::new(),
             avisar_versao: true,
+            versao_fixa: String::new(),
         }
     }
 }

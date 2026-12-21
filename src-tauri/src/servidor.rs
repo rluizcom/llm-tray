@@ -151,8 +151,21 @@ pub fn achar_exe(pasta: &str) -> Result<(PathBuf, String), String> {
     if direto.is_file() {
         return Ok((direto, nome_pasta(raiz)));
     }
-    let mut versoes: Vec<(u64, PathBuf)> = std::fs::read_dir(raiz)
-        .map_err(|_| format!("A pasta do llama.cpp não existe: {pasta}"))?
+    if !raiz.is_dir() {
+        return Err(format!("A pasta do llama.cpp não existe: {pasta}"));
+    }
+    versoes_llama(raiz)
+        .into_iter()
+        .next()
+        .map(|(n, exe)| (exe, format!("b{n}")))
+        .ok_or_else(|| format!("Nenhum llama-server.exe em {pasta} (nem numa subpasta b<build>)."))
+}
+
+/// As subpastas b<build> com o llama-server.exe, da mais nova para a mais velha.
+pub fn versoes_llama(raiz: &Path) -> Vec<(u64, PathBuf)> {
+    let mut v: Vec<(u64, PathBuf)> = std::fs::read_dir(raiz)
+        .into_iter()
+        .flatten()
         .flatten()
         .filter_map(|e| {
             let nome = e.file_name().to_string_lossy().to_string();
@@ -161,11 +174,20 @@ pub fn achar_exe(pasta: &str) -> Result<(PathBuf, String), String> {
             exe.is_file().then_some((n, exe))
         })
         .collect();
-    versoes.sort_by_key(|v| v.0);
-    versoes
-        .pop()
-        .map(|(n, exe)| (exe, format!("b{n}")))
-        .ok_or_else(|| format!("Nenhum llama-server.exe em {pasta} (nem numa subpasta b<build>)."))
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    v
+}
+
+/// O executável que o app usa para ligar: o da versão fixada ou, sem ela (ou se a pasta dela sumiu),
+/// o da mais nova. Devolve também o nome da versão e se ela está fixada.
+pub fn exe_em_uso(cfg: &Config) -> Result<(PathBuf, String, bool), String> {
+    if !cfg.versao_fixa.is_empty() && !cfg.pasta_llama.is_empty() {
+        let fixa = cfg.versao_fixa.strip_prefix('b').and_then(|n| n.parse::<u64>().ok());
+        if let Some((n, exe)) = versoes_llama(Path::new(&cfg.pasta_llama)).into_iter().find(|v| Some(v.0) == fixa) {
+            return Ok((exe, format!("b{n}"), true));
+        }
+    }
+    achar_exe(&cfg.pasta_llama).map(|(exe, v)| (exe, v, false))
 }
 
 fn nome_pasta(p: &Path) -> String {
@@ -309,7 +331,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     }
     let arquivo = Path::new(&modelo);
     let bytes = std::fs::metadata(arquivo).map_err(|_| format!("Modelo não encontrado:\n{modelo}"))?.len();
-    let (exe, _) = achar_exe(&cfg.pasta_llama)?;
+    let (exe, _, _) = exe_em_uso(&cfg)?;
 
     let m = margem(&n, &cfg, bytes);
     if !m.ok {
@@ -716,6 +738,27 @@ mod tests {
         assert_eq!(tokens_por_segundo(gen), Some(20.49));
         assert_eq!(tokens_por_segundo(pre), Some(35.05));
         assert_eq!(tokens_por_segundo("listening on http://127.0.0.1:8089"), None);
+    }
+
+    #[test]
+    fn usa_a_versao_fixada_e_volta_a_mais_nova_se_ela_sumir() {
+        let raiz = std::env::temp_dir().join("llm-tray-teste-versoes");
+        let _ = std::fs::remove_dir_all(&raiz);
+        for v in ["b12977", "b13368", "b9000"] {
+            std::fs::create_dir_all(raiz.join(v)).unwrap();
+            std::fs::write(raiz.join(v).join("llama-server.exe"), "falso").unwrap();
+        }
+        // Sem exe: não conta como versão
+        std::fs::create_dir_all(raiz.join("b20000")).unwrap();
+        let ordem: Vec<u64> = versoes_llama(&raiz).into_iter().map(|v| v.0).collect();
+        assert_eq!(ordem, [13368, 12977, 9000]);
+
+        let cfg = |fixa: &str| Config { pasta_llama: raiz.to_string_lossy().into(), versao_fixa: fixa.into(), ..Config::default() };
+        assert_eq!(exe_em_uso(&cfg("")).map(|r| (r.1, r.2)), Ok(("b13368".into(), false)));
+        assert_eq!(exe_em_uso(&cfg("b12977")).map(|r| (r.1, r.2)), Ok(("b12977".into(), true)));
+        // Fixada que sumiu: a mais nova
+        assert_eq!(exe_em_uso(&cfg("b11111")).map(|r| (r.1, r.2)), Ok(("b13368".into(), false)));
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 
     #[test]

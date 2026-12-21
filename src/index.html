@@ -81,8 +81,8 @@
               <button type="button" data-perfil="pensar">Pensar</button>
             </div>
             <p class="muted dica" id="dica-perfil"></p>
-            <div class="note is-warn" id="nota-perfil" hidden>
-              <p id="nota-perfil-texto"></p>
+            <div class="note is-warn" id="nota-religar" hidden>
+              <p id="nota-religar-texto"></p>
               <div class="nota-acoes"><button class="btn" type="button" id="btn-religar">Religar agora</button></div>
             </div>
 
@@ -185,6 +185,8 @@
           <button class="btn" type="button" data-procurar="pasta_llama">Procurar</button>
         </div>
         <p class="muted dica">Com o <code>llama-server.exe</code> direto, ou com uma subpasta por versão (<code>b12977</code>): o app usa a mais nova.</p>
+        <div class="row" id="linha-uso" hidden><span id="uso-txt"></span><button class="btn" type="button" id="btn-uso"></button></div>
+        <div class="row" id="linha-uso-religar" hidden><span class="muted" id="uso-religar-txt"></span><button class="btn" type="button" id="btn-uso-religar">Religar agora</button></div>
         <label class="rotulo" for="cfg-pasta_modelos">Pasta dos modelos</label>
         <div class="linha-pasta">
           <input class="input mono" id="cfg-pasta_modelos" data-cfg="pasta_modelos" type="text" spellcheck="false" placeholder="models dentro da pasta do llama.cpp">

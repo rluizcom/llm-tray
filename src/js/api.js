@@ -39,6 +39,8 @@ export const api = {
   abrirPastaModelos: () => call('abrir_pasta_modelos'),
   perfilDefinir: (perfil) => call('perfil_definir', { perfil }),
   religar: () => call('religar'),
+  versoesLlama: () => call('versoes_llama'),
+  versaoFixar: (versao) => call('versao_fixar', { versao }),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),

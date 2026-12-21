@@ -97,8 +97,11 @@ struct Status {
     vram: Option<Vram>,
     ram_servidor: Option<u64>,
     maiores: Vec<Processo>,
-    /// Pasta do llama.cpp válida e versão encontrada.
+    /// Pasta do llama.cpp válida e a versão que o app usa para ligar (a fixada ou a mais nova).
     versao_llama: Option<String>,
+    versao_fixada: bool,
+    /// Versão do servidor ligado (a pasta do executável), para saber se a escolhida só entra ao religar.
+    versao_servidor: Option<String>,
     erro_llama: Option<String>,
     /// RAM livre + VRAM livre - margem: o que dá para carregar agora com folga.
     cabe_gib: f64,
@@ -121,10 +124,14 @@ async fn status(app: AppHandle) -> Result<Status, String> {
     let n = app.state::<Nucleo>();
     let cfg = n.config();
     let estado = n.estado();
-    let (versao_llama, erro_llama) = match servidor::achar_exe(&cfg.pasta_llama) {
-        Ok((_, v)) => (Some(v), None),
-        Err(e) => (None, Some(e)),
+    let (versao_llama, versao_fixada, erro_llama) = match servidor::exe_em_uso(&cfg) {
+        Ok((_, v, fixa)) => (Some(v), fixa, None),
+        Err(e) => (None, false, Some(e)),
     };
+    let versao_servidor = estado
+        .pid
+        .and_then(memoria::caminho)
+        .and_then(|c| std::path::Path::new(&c).parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()));
     let m = servidor::margem(&n, &cfg, 0);
     Ok(Status {
         ram_servidor: servidor::ram_servidor(&estado),
@@ -133,6 +140,8 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         vram: n.vram(),
         maiores: n.maiores(),
         versao_llama,
+        versao_fixada,
+        versao_servidor,
         erro_llama,
         cabe_gib: m.cabe_gib,
         porta: cfg.porta,
@@ -220,7 +229,11 @@ fn config_ler(app: AppHandle) -> Config {
 #[tauri::command]
 fn config_salvar(app: AppHandle, cfg: Config) -> Result<Config, String> {
     let n = app.state::<Nucleo>();
-    let cfg = cfg.normalizar();
+    let mut cfg = cfg.normalizar();
+    // Perfil e versão fixada têm comando próprio e podem ter mudado com o diálogo aberto (pela bandeja)
+    let atual = n.config();
+    cfg.perfil = atual.perfil;
+    cfg.versao_fixa = atual.versao_fixa;
     cfg.salvar(&n.cfg_arquivo)?;
     *n.cfg.lock().unwrap() = cfg.clone();
     mudou(&app);
@@ -237,16 +250,68 @@ struct RedeInfo {
 /// Endereços para outro aparelho e a situação do firewall (lento: roda fora da thread principal).
 #[tauri::command]
 async fn rede_info(app: AppHandle) -> RedeInfo {
-    let exe = servidor::achar_exe(&app.state::<Nucleo>().config().pasta_llama).ok();
-    RedeInfo { enderecos: rede::enderecos(), firewall: exe.map(|(e, _)| rede::firewall(&e)) }
+    let exe = servidor::exe_em_uso(&app.state::<Nucleo>().config()).ok();
+    RedeInfo { enderecos: rede::enderecos(), firewall: exe.map(|(e, _, _)| rede::firewall(&e)) }
 }
 
 #[tauri::command]
 fn liberar_firewall(app: AppHandle) -> Result<(), String> {
     let cfg = app.state::<Nucleo>().config();
-    let (exe, _) = servidor::achar_exe(&cfg.pasta_llama)?;
+    let (exe, _, _) = servidor::exe_em_uso(&cfg)?;
     rede::liberar_firewall(cfg.porta, &exe);
     Ok(())
+}
+
+#[derive(Serialize)]
+struct Versoes {
+    /// A que o app usa para ligar, se ela está fixada e as outras da pasta (da mais nova para a mais velha).
+    em_uso: Option<String>,
+    fixada: bool,
+    mais_nova: Option<String>,
+    todas: Vec<String>,
+}
+
+fn versoes_info(cfg: &Config) -> Versoes {
+    let todas: Vec<String> = if cfg.pasta_llama.is_empty() {
+        Vec::new()
+    } else {
+        servidor::versoes_llama(std::path::Path::new(&cfg.pasta_llama)).into_iter().map(|(n, _)| format!("b{n}")).collect()
+    };
+    let (em_uso, fixada) = servidor::exe_em_uso(cfg).map(|(_, v, f)| (Some(v), f)).unwrap_or((None, false));
+    Versoes { em_uso, fixada, mais_nova: todas.first().cloned(), todas }
+}
+
+#[tauri::command]
+fn versoes_llama(app: AppHandle) -> Versoes {
+    versoes_info(&app.state::<Nucleo>().config())
+}
+
+/// Fixa uma versão do llama.cpp (voltar à anterior) ou, com None, volta a usar a mais nova. Com o acesso
+/// pela rede ligado, a versão escolhida precisa da regra do firewall dela (o Windows pede permissão).
+#[tauri::command]
+async fn versao_fixar(app: AppHandle, versao: Option<String>) -> Result<Versoes, String> {
+    let n = app.state::<Nucleo>();
+    let mut cfg = n.config();
+    let todas = versoes_info(&cfg).todas;
+    let versao = versao.filter(|v| todas.first() != Some(v));
+    if let Some(v) = &versao {
+        if !todas.contains(v) {
+            return Err(format!("A {v} não está mais na pasta do llama.cpp."));
+        }
+    }
+    cfg.versao_fixa = versao.unwrap_or_default();
+    cfg.salvar(&n.cfg_arquivo)?;
+    *n.cfg.lock().unwrap() = cfg.clone();
+    if cfg.acesso_rede {
+        if let Ok((exe, _, _)) = servidor::exe_em_uso(&cfg) {
+            let fw = rede::firewall(&exe);
+            if !fw.regra || fw.bloqueado {
+                rede::liberar_firewall(cfg.porta, &exe);
+            }
+        }
+    }
+    mudou(&app);
+    Ok(versoes_info(&cfg))
 }
 
 #[tauri::command]
@@ -412,6 +477,8 @@ pub fn run() {
             abrir_pasta_modelos,
             perfil_definir,
             religar,
+            versoes_llama,
+            versao_fixar,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

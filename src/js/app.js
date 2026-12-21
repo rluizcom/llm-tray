@@ -129,12 +129,28 @@ function mostrarPerfil(s) {
     equilibrado: `Pensa até ${limite} tokens e então responde.`,
     pensar: 'Pensa o quanto precisar. Para problemas difíceis; pode levar minutos.',
   }[s.perfil] + ' No chat, cada conversa ainda pode mudar isso.';
+  mostrarReligar(s);
+}
+
+// Perfil ou versão do llama.cpp escolhidos com o servidor ligado em outros: só entram ao religar
+function diferencas(s) {
   const e = s.estado;
-  const outro = e.fase === 'ligado' && e.perfil && e.perfil !== s.perfil;
-  $('#nota-perfil').hidden = !outro;
-  if (outro) {
-    $('#nota-perfil-texto').textContent = `O servidor está no perfil ${PERFIS[e.perfil]}. O ${PERFIS[s.perfil]} entra ao religar, e o servidor fica fora do ar por uns 20 segundos.`;
+  if (e.fase !== 'ligado' || e.adotado) return [];
+  const d = [];
+  if (e.perfil && e.perfil !== s.perfil) d.push(`no perfil ${PERFIS[e.perfil]} (o ${PERFIS[s.perfil]} entra ao religar)`);
+  if (s.versao_servidor && s.versao_llama && s.versao_servidor !== s.versao_llama) {
+    d.push(`na ${s.versao_servidor} do llama.cpp (a ${s.versao_llama} entra ao religar)`);
   }
+  return d;
+}
+
+function mostrarReligar(s) {
+  const d = diferencas(s);
+  $('#nota-religar').hidden = !d.length;
+  if (d.length) {
+    $('#nota-religar-texto').textContent = `O servidor está ${d.join(' e ')}. Ao religar, ele fica fora do ar por uns 20 segundos.`;
+  }
+  if ($('#config').open) mostrarUsoReligar(s);
 }
 
 function render(s) {
@@ -208,7 +224,7 @@ function render(s) {
     return li;
   }));
 
-  $('#st-llama').textContent = s.versao_llama ? `llama.cpp ${s.versao_llama}` : 'llama.cpp não encontrado';
+  $('#st-llama').textContent = s.versao_llama ? `llama.cpp ${s.versao_llama}${s.versao_fixada ? ' (fixada)' : ''}` : 'llama.cpp não encontrado';
   $('#st-porta').textContent = `porta ${s.porta}${e.na_rede ? ' · na rede' : ''}`;
   $('#st-porta').title = e.na_rede ? 'Aceitando conexões da rede local e do Tailscale, com a chave de API' : '';
 
@@ -291,6 +307,7 @@ async function abrirConfig() {
   $('#btn-chave-ver').textContent = 'Mostrar';
   mostrarRede();
   api.versaoInfo().then(mostrarVersao).catch(() => {});
+  api.versoesLlama().then(mostrarUso).catch(() => {});
   autostartAntes = await api.autostartLer().catch(() => false);
   $('#cfg-autostart').checked = autostartAntes;
   $('#config-msg').textContent = '';
@@ -311,6 +328,39 @@ $$('[data-procurar]').forEach((b) => b.addEventListener('click', async () => {
 }));
 
 // ---- Versão do llama.cpp ----
+
+// Versão em uso e o botão de voltar à anterior (fixar) ou de usar a mais nova. v: { em_uso, fixada, mais_nova, todas }
+let versoes = null;
+function mostrarUso(v) {
+  versoes = v;
+  $('#linha-uso').hidden = !v.em_uso || v.todas.length < 2;
+  $('#uso-txt').textContent = `Versão em uso: ${v.em_uso}${v.fixada ? ', fixada' : ', a mais nova'}`;
+  $('#btn-uso').textContent = v.fixada ? `Usar a mais nova (${v.mais_nova})` : `Voltar para a ${v.todas[1] ?? ''}`;
+  if (ultimo) mostrarUsoReligar(ultimo);
+}
+
+function mostrarUsoReligar(s) {
+  const d = diferencas(s);
+  $('#linha-uso-religar').hidden = !d.length;
+  $('#uso-religar-txt').textContent = d.length ? `O servidor ligado está ${d.join(' e ')}.` : '';
+}
+
+$('#btn-uso').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  if (!versoes) return;
+  b.disabled = true;
+  try {
+    mostrarUso(await api.versaoFixar(versoes.fixada ? null : versoes.todas[1]));
+    await atualizar();
+  } catch (err) {
+    $('#uso-txt').textContent = String(err);
+  }
+  b.disabled = false;
+});
+$('#btn-uso-religar').addEventListener('click', () => {
+  $('#btn-uso-religar').disabled = true;
+  api.religar().catch(() => {}).finally(() => setTimeout(() => { $('#btn-uso-religar').disabled = false; atualizar(); }, 400));
+});
 
 function mostrarVersao(v) {
   const t = $('#versao-txt');

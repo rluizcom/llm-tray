@@ -16,6 +16,7 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
 - **Avisa quando sai versão nova do llama.cpp:** consulta o GitHub uma vez por semana (dá para desligar) e compara o build da versão estável com o da pasta em uso. Os builds diários ficam de fora. Cada versão gera uma notificação do Windows, e o popup mostra as novidades e o botão Instalar.
 - **Instala a versão nova com um clique:** escolhe o build pela placa e pelo driver (o CUDA mais novo que o driver aceita, senão Vulkan, senão CPU), baixa, confere o SHA-256 informado pelo GitHub, extrai numa pasta provisória, testa (`--list-devices`) e só então dá o nome `b<build>`. O runtime do CUDA (~530 MB, igual em todos os builds da mesma versão do CUDA) fica numa pasta `cuda-<versão>` compartilhada, passada ao servidor pelo PATH. Ficam a versão atual e a anterior; as mais velhas e os `cuda-*` sem uso são apagados.
+- **Volta à versão anterior do llama.cpp:** nas configurações, "Voltar para a b<anterior>" fixa a versão anterior, sem apagar nada, e "Usar a mais nova" desfaz. Com o servidor ligado, o popup e as configurações oferecem religar com o mesmo modelo. Com o acesso pela rede ligado, a versão escolhida ganha a regra do firewall dela. A limpeza automática nunca apaga a fixada. Instalar uma versão nova solta a fixada, que fica guardada como a anterior.
 - **Perfis de raciocínio** (no popup e no submenu "Raciocínio" da bandeja), escolhidos ao ligar:
   - **Rápido:** sem raciocínio (`--reasoning off`);
   - **Equilibrado:** raciocina até um limite de tokens (2.048 por padrão, nas configurações) e depois é obrigado a responder (`--reasoning-budget`);
@@ -40,7 +41,7 @@ O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
 
 ## Pastas
 
-- **Pasta do llama.cpp:** pode ter o `llama-server.exe` direto ou uma subpasta por build (`b12977`, `b13001`...). Com subpastas, o app usa a mais nova.
+- **Pasta do llama.cpp:** pode ter o `llama-server.exe` direto ou uma subpasta por build (`b12977`, `b13001`...). Com subpastas, o app usa a mais nova, ou a fixada nas configurações.
 - **Pasta dos modelos:** os `.gguf` são lidos com subpastas (até 4 níveis). Sem pasta configurada, o app usa `models` dentro da pasta do llama.cpp. Arquivos `mmproj` (visão) e `mtp-` ficam fora da lista, e um modelo dividido aparece uma vez, pela parte 1.
 
 A configuração fica em `%APPDATA%\com.rluiz.llm-tray\config.json` e o log do servidor em `%LOCALAPPDATA%\com.rluiz.llm-tray\logs\llama-server.log`.

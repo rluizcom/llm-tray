@@ -174,7 +174,9 @@ fn executar(app: &AppHandle) -> Result<String, String> {
     }
     std::fs::rename(&nova, &destino).map_err(|e| format!("Não foi possível mover a versão nova para o lugar: {e}"))?;
 
-    let apagadas = limpar_versoes(app, &pasta);
+    // Instalar a nova solta a versão fixada, que fica guardada como a anterior
+    let solta = soltar_fixada(app);
+    let apagadas = limpar_versoes(app, &pasta, solta.as_deref());
     let cfg = app.state::<Nucleo>().config();
     if cfg.acesso_rede {
         crate::rede::liberar_firewall(cfg.porta, &destino.join("llama-server.exe"));
@@ -185,6 +187,9 @@ fn executar(app: &AppHandle) -> Result<String, String> {
     m.push_str(if ligado { " Ela entra quando o servidor for desligado e ligado de novo." } else { " Ela entra na próxima vez que o servidor ligar." });
     if let Some(v) = &plano.cuda_melhor {
         m.push_str(&format!(" Com o driver da NVIDIA atualizado, dá para usar o build para CUDA {v}."));
+    }
+    if let Some(v) = &solta {
+        m.push_str(&format!(" A {v}, que estava fixada, ficou guardada como a anterior."));
     }
     if !apagadas.is_empty() {
         m.push_str(&format!(" Apagadas para liberar espaço: {}.", apagadas.join(", ")));
@@ -454,13 +459,43 @@ fn tamanho(dir: &Path) -> u64 {
         .sum()
 }
 
-/// Apaga as versões além das MANTER mais novas (nunca a que está rodando) e os cuda-<versão> que
-/// nenhuma versão guardada usa. Devolve o que apagou, com o tamanho.
-fn limpar_versoes(app: &AppHandle, pasta: &Path) -> Vec<String> {
+/// Tira a versão fixada da configuração e devolve qual era.
+fn soltar_fixada(app: &AppHandle) -> Option<String> {
+    let n = app.state::<Nucleo>();
+    let mut cfg = n.config();
+    if cfg.versao_fixa.is_empty() {
+        return None;
+    }
+    let era = std::mem::take(&mut cfg.versao_fixa);
+    if cfg.salvar(&n.cfg_arquivo).is_ok() {
+        *n.cfg.lock().unwrap() = cfg;
+    }
+    Some(era)
+}
+
+/// Quais versões ficam: a mais nova e a anterior, que é a guardada (a que estava fixada) ou, sem ela,
+/// a segunda mais nova. A fixada atual e a que está rodando nunca saem.
+pub fn manter(lista: &[(u64, PathBuf)], guardada: Option<&str>, fixa: &str) -> Vec<PathBuf> {
+    let nome = |d: &PathBuf| d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut fica: Vec<PathBuf> = lista.iter().take(1).map(|v| v.1.clone()).collect();
+    let anterior = guardada
+        .and_then(|g| lista.iter().find(|v| nome(&v.1) == g))
+        .or_else(|| lista.get(MANTER - 1))
+        .map(|v| v.1.clone());
+    fica.extend(anterior);
+    fica.extend(lista.iter().filter(|v| !fixa.is_empty() && nome(&v.1) == fixa).map(|v| v.1.clone()));
+    fica
+}
+
+/// Apaga as versões além da mais nova e da anterior (nunca a que está rodando nem a fixada) e os
+/// cuda-<versão> que nenhuma versão guardada usa. Devolve o que apagou, com o tamanho.
+fn limpar_versoes(app: &AppHandle, pasta: &Path, guardada: Option<&str>) -> Vec<String> {
     let rodando = app.state::<Nucleo>().estado().pid.and_then(crate::memoria::caminho).map(|c| c.to_lowercase());
+    let fixa = app.state::<Nucleo>().config().versao_fixa;
     let mut apagadas = Vec::new();
     let lista = versoes(pasta);
-    for (_, dir) in lista.iter().skip(MANTER) {
+    let fica = manter(&lista, guardada, &fixa);
+    for (_, dir) in lista.iter().filter(|v| !fica.contains(&v.1)) {
         let em_uso = rodando.as_ref().is_some_and(|r| r.starts_with(&dir.to_string_lossy().to_lowercase()));
         if em_uso {
             continue;
@@ -550,6 +585,18 @@ mod tests {
     fn cuda_sem_runtime_nao_conta() {
         let sem_rt: Vec<Ativo> = release().into_iter().filter(|a| a.nome != "cudart-llama-bin-win-cuda-13.5-x64.zip").collect();
         assert_eq!(escolher(13368, &sem_rt, Some((13, 5))).unwrap().variante, "CUDA 12.4");
+    }
+
+    #[test]
+    fn guarda_a_que_estava_fixada_como_anterior() {
+        let l: Vec<(u64, PathBuf)> = [14000, 13368, 12977, 12000].iter().map(|n| (*n, PathBuf::from(format!("b{n}")))).collect();
+        let nomes = |v: Vec<PathBuf>| v.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>();
+        // Sem fixada: a mais nova e a segunda
+        assert_eq!(nomes(manter(&l, None, "")), ["b14000", "b13368"]);
+        // A fixada que o Instalar soltou fica como a anterior, no lugar da segunda
+        assert_eq!(nomes(manter(&l, Some("b12977"), "")), ["b14000", "b12977"]);
+        // Uma fixada que continua fixada nunca sai
+        assert_eq!(nomes(manter(&l, None, "b12000")), ["b14000", "b13368", "b12000"]);
     }
 
     #[test]
