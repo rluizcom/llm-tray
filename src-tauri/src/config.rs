@@ -2,7 +2,31 @@
 //! localStorage, porque a vigia e a bandeja trabalham sem janela aberta.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+/// O que um modelo tem de próprio. None segue a configuração geral.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpcoesModelo {
+    pub contexto: Option<u32>,
+    pub perfil: Option<Perfil>,
+    /// Liga o servidor com o arquivo de visão (mmproj) da pasta do modelo, se houver.
+    pub visao: bool,
+}
+
+/// O que vale ao ligar um modelo: as opções dele por cima das gerais.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Efetivo {
+    pub contexto: u32,
+    pub perfil: Perfil,
+    pub visao: bool,
+}
+
+/// Chave do modelo nas opções: o caminho, sem diferença de maiúsculas e barras (Windows).
+pub fn chave_modelo(caminho: &str) -> String {
+    caminho.replace('/', "\\").to_lowercase()
+}
 
 /// Quanto o modelo raciocina antes de responder. Vale como padrão do servidor: o chat do llama-server
 /// e quem usa a API ainda podem pedir outra coisa por conversa.
@@ -63,6 +87,8 @@ pub struct Config {
     pub avisar_versao: bool,
     /// Versão do llama.cpp fixada (subpasta "b12977"), para voltar à anterior. Vazio: a mais nova.
     pub versao_fixa: String,
+    /// Opções próprias de cada modelo (contexto, raciocínio, visão), pela chave do caminho.
+    pub modelos_opcoes: BTreeMap<String, OpcoesModelo>,
 }
 
 impl Default for Config {
@@ -84,6 +110,7 @@ impl Default for Config {
             chave_api: String::new(),
             avisar_versao: true,
             versao_fixa: String::new(),
+            modelos_opcoes: BTreeMap::new(),
         }
     }
 }
@@ -135,10 +162,34 @@ impl Config {
         if !(0.0..=64.0).contains(&self.margem_gib) { self.margem_gib = d.margem_gib; }
         if !(0.5..=64.0).contains(&self.critico_gib) { self.critico_gib = d.critico_gib; }
         if !(self.critico_gib..=64.0).contains(&self.aviso_gib) { self.aviso_gib = self.critico_gib + 2.0; }
+        // Contexto próprio fora do razoável volta a seguir o geral; opções vazias saem
+        for o in self.modelos_opcoes.values_mut() {
+            o.contexto = o.contexto.filter(|c| (512..=262_144).contains(c));
+        }
+        self.modelos_opcoes.retain(|_, o| *o != OpcoesModelo::default());
         // A rede nunca abre sem uma chave de verdade
         self.chave_api = self.chave_api.trim().to_string();
         if self.chave_api.len() < 16 { self.acesso_rede = false; }
         self
+    }
+
+    pub fn opcoes(&self, modelo: &str) -> OpcoesModelo {
+        self.modelos_opcoes.get(&chave_modelo(modelo)).cloned().unwrap_or_default()
+    }
+
+    pub fn efetivo(&self, modelo: &str) -> Efetivo {
+        let o = self.opcoes(modelo);
+        Efetivo { contexto: o.contexto.unwrap_or(self.contexto), perfil: o.perfil.unwrap_or(self.perfil), visao: o.visao }
+    }
+
+    /// Grava as opções do modelo; tudo no padrão tira o modelo da lista.
+    pub fn definir_opcoes(&mut self, modelo: &str, mut o: OpcoesModelo) {
+        o.contexto = o.contexto.filter(|c| (512..=262_144).contains(c));
+        if o == OpcoesModelo::default() {
+            self.modelos_opcoes.remove(&chave_modelo(modelo));
+        } else {
+            self.modelos_opcoes.insert(chave_modelo(modelo), o);
+        }
     }
 
     /// Pasta dos modelos: a configurada ou, se vazia, `<pasta do llama.cpp>\models`.
@@ -156,6 +207,22 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{Config, Perfil, LIMITE_EQUILIBRADO};
+
+    #[test]
+    fn opcoes_do_modelo_ficam_por_cima_das_gerais() {
+        use super::OpcoesModelo;
+        let mut c = Config { contexto: 25600, perfil: Perfil::Pensar, ..Config::default() };
+        let m = r"D:\Modelos\Pub\Repo\m.gguf";
+        assert_eq!(c.efetivo(m).contexto, 25600);
+        c.definir_opcoes(m, OpcoesModelo { contexto: Some(8192), perfil: Some(Perfil::Rapido), visao: true });
+        // Mesma chave com outra caixa e barra
+        let e = c.efetivo("d:/modelos/pub/repo/M.gguf");
+        assert_eq!((e.contexto, e.perfil, e.visao), (8192, Perfil::Rapido, true));
+        // Contexto absurdo segue o geral; tudo no padrão sai da lista
+        c.definir_opcoes(m, OpcoesModelo { contexto: Some(10), ..OpcoesModelo::default() });
+        assert!(c.modelos_opcoes.is_empty());
+        assert_eq!(c.efetivo(m).perfil, Perfil::Pensar);
+    }
 
     #[test]
     fn configuracao_antiga_vira_o_perfil_que_faz_o_mesmo() {

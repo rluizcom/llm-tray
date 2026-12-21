@@ -34,6 +34,8 @@ export function iniciarModelos({ estado, recarregar, aoMudarAltura }) {
   let resultados = null;
   let repoAberto = null;
   let faseAntes = 'parado';
+  // O que está sendo baixado (o Rust põe "visão de <modelo>" no nome), para o título do fim
+  let eraVisao = false;
 
   const ligado = () => !['desligado', 'erro'].includes(estado().ultimo?.estado.fase);
   const baixando = () => estado().ultimo?.download?.fase === 'baixando';
@@ -218,14 +220,15 @@ export function iniciarModelos({ estado, recarregar, aoMudarAltura }) {
       let titulo = '';
       let texto = '';
       if (f === 'baixando') {
+        eraVisao = d.modelo.startsWith('visão');
         titulo = `Baixando ${d.modelo}`;
         texto = `${gib(d.feito)} de ${gib(d.total)}`;
         barra.querySelector('i').style.width = `${(100 * d.feito) / (d.total || 1)}%`;
       } else if (f === 'concluido') {
-        titulo = 'Modelo baixado';
+        titulo = eraVisao ? 'Visão baixada' : 'Modelo baixado';
         texto = d.mensagem;
       } else if (f === 'erro') {
-        titulo = 'Não deu para baixar o modelo';
+        titulo = eraVisao ? 'Não deu para baixar a visão' : 'Não deu para baixar o modelo';
         texto = d.mensagem;
       }
       $('.dl-titulo', nota).textContent = titulo;

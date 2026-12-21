@@ -10,7 +10,7 @@ mod rede;
 mod servidor;
 mod vigia;
 
-use config::{Config, Perfil};
+use config::{Config, OpcoesModelo, Perfil};
 use memoria::{Processo, Ram, Vram};
 use serde::Serialize;
 use servidor::{Estado, Modelo, Nucleo};
@@ -117,6 +117,47 @@ struct Status {
     /// Perfil de raciocínio escolhido (o do servidor ligado está em estado.perfil) e o limite do Equilibrado.
     perfil: Perfil,
     limite_raciocinio: i32,
+    /// O que mudou desde que o servidor ligou e só vale ao religar (perfil, contexto, visão, versão).
+    religar: Vec<String>,
+}
+
+fn milhar(n: u32) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Diferenças entre o servidor ligado e o que vale agora para o modelo dele.
+fn motivos_religar(cfg: &Config, e: &Estado, versao: Option<&str>, versao_servidor: Option<&str>) -> Vec<String> {
+    let mut m = Vec::new();
+    if e.fase != servidor::Fase::Ligado || e.adotado {
+        return m;
+    }
+    if let Some(modelo) = e.modelo.as_deref() {
+        let ef = cfg.efetivo(modelo);
+        if let Some(p) = e.perfil.filter(|p| *p != ef.perfil) {
+            m.push(format!("no perfil {} (o {} entra ao religar)", p.nome(), ef.perfil.nome()));
+        }
+        if let Some(c) = e.contexto.filter(|c| *c != ef.contexto) {
+            m.push(format!("com contexto de {} (o de {} entra ao religar)", milhar(c), milhar(ef.contexto)));
+        }
+        let visao_agora = ef.visao && servidor::mmproj_de(std::path::Path::new(modelo)).is_some();
+        if let Some(v) = e.visao.filter(|v| *v != visao_agora) {
+            m.push(if v { "com a visão (ela sai ao religar)".into() } else { "sem a visão (ela entra ao religar)".into() });
+        }
+    }
+    if let (Some(s), Some(v)) = (versao_servidor, versao) {
+        if s != v {
+            m.push(format!("na {s} do llama.cpp (a {v} entra ao religar)"));
+        }
+    }
+    m
 }
 
 #[tauri::command]
@@ -132,7 +173,8 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         .pid
         .and_then(memoria::caminho)
         .and_then(|c| std::path::Path::new(&c).parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()));
-    let m = servidor::margem(&n, &cfg, 0);
+    let m = servidor::margem(&n, &cfg, 0, cfg.contexto);
+    let religar = motivos_religar(&cfg, &estado, versao_llama.as_deref(), versao_servidor.as_deref());
     Ok(Status {
         ram_servidor: servidor::ram_servidor(&estado),
         estado,
@@ -152,6 +194,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         download: modelos::progresso(&app),
         perfil: cfg.perfil,
         limite_raciocinio: cfg.orcamento_raciocinio,
+        religar,
     })
 }
 
@@ -172,7 +215,25 @@ async fn hf_arquivos(app: AppHandle, repo: String) -> Result<Vec<modelos::Arquiv
 
 #[tauri::command]
 fn modelo_baixar(app: AppHandle, repo: String, nome: String) -> Result<(), String> {
-    modelos::iniciar(&app, repo, nome)
+    modelos::iniciar(&app, modelos::Alvo::Modelo { repo, nome })
+}
+
+/// Baixa o arquivo de visão do modelo (procura no repositório dele e no vizinho sem o "i1").
+#[tauri::command]
+fn visao_baixar(app: AppHandle, caminho: String) -> Result<(), String> {
+    modelos::iniciar(&app, modelos::Alvo::Visao { caminho })
+}
+
+/// Grava as opções próprias do modelo (contexto, raciocínio, visão).
+#[tauri::command]
+fn modelo_opcoes(app: AppHandle, caminho: String, opcoes: OpcoesModelo) -> Result<(), String> {
+    let n = app.state::<Nucleo>();
+    let mut cfg = n.config();
+    cfg.definir_opcoes(&caminho, opcoes);
+    cfg.salvar(&n.cfg_arquivo)?;
+    *n.cfg.lock().unwrap() = cfg;
+    mudou(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -234,6 +295,7 @@ fn config_salvar(app: AppHandle, cfg: Config) -> Result<Config, String> {
     let atual = n.config();
     cfg.perfil = atual.perfil;
     cfg.versao_fixa = atual.versao_fixa;
+    cfg.modelos_opcoes = atual.modelos_opcoes;
     cfg.salvar(&n.cfg_arquivo)?;
     *n.cfg.lock().unwrap() = cfg.clone();
     mudou(&app);
@@ -479,6 +541,8 @@ pub fn run() {
             religar,
             versoes_llama,
             versao_fixar,
+            visao_baixar,
+            modelo_opcoes,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

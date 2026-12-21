@@ -36,6 +36,7 @@ async function carregarModelos() {
     return;
   }
   preencherModelos();
+  mostrarOpcoes();
 }
 
 function rotuloModelo(m) {
@@ -55,6 +56,72 @@ function preencherModelos() {
   }
   dicaModelo();
 }
+
+// ---- Opções deste modelo (contexto, raciocínio, visão) ----
+
+const modeloEscolhido = () => modelos.find((x) => x.caminho === $('#sel-modelo').value);
+const MIB = 2 ** 20;
+const tamanho = (b) => (b < GIB ? `${num(b / MIB, 0)} MiB` : `${num(b / GIB)} GiB`);
+
+function mostrarOpcoes() {
+  const m = modeloEscolhido();
+  const bloco = $('#opcoes-modelo');
+  bloco.hidden = !m;
+  if (!m || !cfg) return;
+  const o = m.opcoes;
+  const proprias = [];
+  if (o.contexto) proprias.push(`contexto ${o.contexto.toLocaleString('pt-BR')}`);
+  if (o.perfil) proprias.push(PERFIS[o.perfil]);
+  if (o.visao) proprias.push('visão');
+  $('#opcoes-resumo').textContent = proprias.length ? `Opções deste modelo: ${proprias.join(', ')}` : 'Opções deste modelo';
+  // Campo em foco: não reescreve o que a pessoa está digitando
+  const ctx = $('#om-contexto');
+  if (document.activeElement !== ctx) ctx.value = o.contexto ?? '';
+  ctx.placeholder = `Padrão (${cfg.contexto.toLocaleString('pt-BR')})`;
+  $('#om-perfil-padrao').textContent = `Padrão (${PERFIS[ultimo?.perfil ?? cfg.perfil]})`;
+  $('#om-perfil').value = o.perfil ?? '';
+  const visao = $('#om-visao');
+  visao.checked = o.visao && !!m.mmproj;
+  visao.disabled = !m.mmproj;
+  const dica = $('#om-visao-dica');
+  if (m.mmproj) {
+    const arq = m.mmproj.split(/[\\/]/).pop();
+    dica.textContent = `Usa o ${arq} (${tamanho(m.mmproj_bytes)}), somado na conta de memória quando ligada.`;
+  } else {
+    dica.textContent = 'Não há arquivo de visão (mmproj) na pasta deste modelo.';
+  }
+  const baixar = $('#btn-visao-baixar');
+  baixar.hidden = !!m.mmproj;
+  baixar.disabled = ultimo?.download?.fase === 'baixando';
+}
+
+async function salvarOpcoes() {
+  const m = modeloEscolhido();
+  if (!m) return;
+  const ctx = Number($('#om-contexto').value);
+  const opcoes = {
+    contexto: ctx >= 512 ? ctx : null,
+    perfil: $('#om-perfil').value || null,
+    visao: $('#om-visao').checked,
+  };
+  try {
+    await api.modeloOpcoes(m.caminho, opcoes);
+  } catch {
+    return;
+  }
+  await carregarModelos();
+  atualizar();
+}
+
+$('#om-contexto').addEventListener('change', salvarOpcoes);
+$('#om-perfil').addEventListener('change', salvarOpcoes);
+$('#om-visao').addEventListener('change', salvarOpcoes);
+$('#btn-visao-baixar').addEventListener('click', () => {
+  const m = modeloEscolhido();
+  if (!m) return;
+  $('#btn-visao-baixar').disabled = true;
+  api.visaoBaixar(m.caminho).catch(() => {}).finally(() => setTimeout(atualizar, 200));
+});
 
 // Quanto o modelo escolhido precisa e quanto cabe agora, com a margem
 function dicaModelo() {
@@ -129,23 +196,15 @@ function mostrarPerfil(s) {
     equilibrado: `Pensa até ${limite} tokens e então responde.`,
     pensar: 'Pensa o quanto precisar. Para problemas difíceis; pode levar minutos.',
   }[s.perfil] + ' No chat, cada conversa ainda pode mudar isso.';
+  const proprio = modeloEscolhido()?.opcoes.perfil;
+  if (proprio && proprio !== s.perfil) $('#dica-perfil').textContent += ` Este modelo usa o ${PERFIS[proprio]} (opção dele).`;
   mostrarReligar(s);
 }
 
-// Perfil ou versão do llama.cpp escolhidos com o servidor ligado em outros: só entram ao religar
-function diferencas(s) {
-  const e = s.estado;
-  if (e.fase !== 'ligado' || e.adotado) return [];
-  const d = [];
-  if (e.perfil && e.perfil !== s.perfil) d.push(`no perfil ${PERFIS[e.perfil]} (o ${PERFIS[s.perfil]} entra ao religar)`);
-  if (s.versao_servidor && s.versao_llama && s.versao_servidor !== s.versao_llama) {
-    d.push(`na ${s.versao_servidor} do llama.cpp (a ${s.versao_llama} entra ao religar)`);
-  }
-  return d;
-}
-
+// Perfil, opções do modelo ou versão do llama.cpp mudados com o servidor ligado: só entram ao religar.
+// Os motivos vêm prontos do Rust (status.religar).
 function mostrarReligar(s) {
-  const d = diferencas(s);
+  const d = s.religar ?? [];
   $('#nota-religar').hidden = !d.length;
   if (d.length) {
     $('#nota-religar-texto').textContent = `O servidor está ${d.join(' e ')}. Ao religar, ele fica fora do ar por uns 20 segundos.`;
@@ -243,7 +302,7 @@ async function atualizar() {
 
 // ---- Ações ----
 
-$('#sel-modelo').addEventListener('change', dicaModelo);
+$('#sel-modelo').addEventListener('change', () => { dicaModelo(); mostrarOpcoes(); if (ultimo) mostrarPerfil(ultimo); });
 
 $('#btn-ligar').addEventListener('click', () => {
   const fase = ultimo?.estado.fase;
@@ -340,7 +399,7 @@ function mostrarUso(v) {
 }
 
 function mostrarUsoReligar(s) {
-  const d = diferencas(s);
+  const d = s.religar ?? [];
   $('#linha-uso-religar').hidden = !d.length;
   $('#uso-religar-txt').textContent = d.length ? `O servidor ligado está ${d.join(' e ')}.` : '';
 }

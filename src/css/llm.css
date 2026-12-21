@@ -88,6 +88,13 @@ select.input option { background: var(--surface); color: var(--text); }
 #firewall-txt.is-ok { color: var(--ok, var(--text)); }
 #firewall-txt.is-warn, #versao-txt.is-warn { color: var(--warn); }
 
+/* Opções deste modelo */
+.opcoes-modelo { margin-top: 2px; }
+.opcoes-modelo summary { font-size: var(--fs-sm); }
+.opcoes-grade { margin-top: 8px; }
+.opcoes-modelo .linha-check { font-size: var(--fs-sm); }
+.opcoes-modelo .dica { margin-top: 2px; }
+
 /* Perfil de raciocínio: os três ocupam a largura toda */
 .seg-perfil { display: flex; }
 .seg-perfil button { flex: 1; }

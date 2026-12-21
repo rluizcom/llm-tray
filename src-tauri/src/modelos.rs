@@ -241,6 +241,11 @@ pub fn agrupar(itens: Vec<Parte>) -> Vec<(String, Vec<Parte>)> {
 }
 
 fn listar_repo(repo: &str) -> Result<Vec<(String, Vec<Parte>)>, String> {
+    Ok(agrupar(arvore(repo)?))
+}
+
+/// Todos os arquivos do repositório, com tamanho e SHA-256.
+fn arvore(repo: &str) -> Result<Vec<Parte>, String> {
     let v = consultar(&format!("{HF}/api/models/{repo}/tree/main?recursive=true"))?;
     let lista = v.as_array().ok_or("O Hugging Face respondeu algo inesperado.")?;
     let itens = lista
@@ -257,7 +262,31 @@ fn listar_repo(repo: &str) -> Result<Vec<(String, Vec<Parte>)>, String> {
             })
         })
         .collect();
-    Ok(agrupar(itens))
+    Ok(itens)
+}
+
+/// Onde procurar a visão de um modelo: o repositório dele e, nos do mradermacher, o vizinho sem o
+/// "i1" (as quantizações i1 ficam num repositório e o mmproj no outro).
+pub fn repos_da_visao(repo: &str) -> Vec<String> {
+    let mut v = vec![repo.to_string()];
+    let min = repo.to_lowercase();
+    if let Some(i) = min.find("-i1-gguf") {
+        v.push(format!("{}{}", &repo[..i], &repo[i + 3..]));
+    }
+    v
+}
+
+/// O arquivo de visão do repositório: o Q8_0 se houver (menor e quase igual ao f16), senão o menor.
+pub fn escolher_mmproj(itens: &[Parte]) -> Option<Parte> {
+    let mut mm: Vec<&Parte> = itens
+        .iter()
+        .filter(|p| {
+            let n = nome_arquivo(&p.caminho).to_lowercase();
+            n.contains("mmproj") && n.ends_with(".gguf")
+        })
+        .collect();
+    mm.sort_by_key(|p| (!nome_arquivo(&p.caminho).to_lowercase().contains("q8_0"), p.tamanho));
+    mm.first().map(|p| (*p).clone())
 }
 
 fn destino(app: &AppHandle, repo: &str) -> Result<PathBuf, String> {
@@ -275,7 +304,7 @@ pub fn arquivos(app: &AppHandle, repo: &str) -> Result<Vec<Arquivo>, String> {
     let n = app.state::<Nucleo>();
     let cfg = n.config();
     let ligado = !matches!(n.estado().fase, servidor::Fase::Desligado | servidor::Fase::Erro);
-    let cabe_gib = servidor::margem(&n, &cfg, 0).cabe_gib;
+    let cabe_gib = servidor::margem(&n, &cfg, 0, cfg.contexto).cabe_gib;
     let pasta = destino(app, &repo).ok();
     Ok(grupos
         .into_iter()
@@ -290,16 +319,81 @@ pub fn arquivos(app: &AppHandle, repo: &str) -> Result<Vec<Arquivo>, String> {
 
 // ---------- Baixar ----------
 
-pub fn iniciar(app: &AppHandle, repo: String, nome: String) -> Result<(), String> {
+/// O que baixar: um modelo de um repositório ou a visão de um modelo que já está na pasta.
+pub enum Alvo {
+    Modelo { repo: String, nome: String },
+    Visao { caminho: String },
+}
+
+/// Download decidido: de onde, quais arquivos e para qual pasta.
+struct Plano {
+    titulo: String,
+    repo: String,
+    partes: Vec<Parte>,
+    pasta: PathBuf,
+    /// Modelo da visão (para ligar a visão nas opções dele no fim).
+    visao_de: Option<String>,
+}
+
+fn plano_modelo(app: &AppHandle, repo: &str, nome: &str) -> Result<Plano, String> {
+    let repo = repo_de(repo).ok_or("Nome de repositório inválido.")?;
+    let (_, partes) = listar_repo(&repo)?
+        .into_iter()
+        .find(|g| g.0 == nome)
+        .ok_or("Esse arquivo não está mais no repositório.")?;
+    let pasta = destino(app, &repo)?;
+    Ok(Plano { titulo: nome.to_string(), repo, partes, pasta, visao_de: None })
+}
+
+fn plano_visao(app: &AppHandle, caminho: &str) -> Result<Plano, String> {
+    let raiz = app.state::<Nucleo>().config().modelos().ok_or("Pasta dos modelos não encontrada.")?;
+    let modelo = Path::new(caminho);
+    let pasta = modelo.parent().ok_or("Modelo inválido.")?.to_path_buf();
+    let rel: Vec<String> = pasta
+        .strip_prefix(&raiz)
+        .map(|r| r.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect())
+        .unwrap_or_default();
+    let repo = (rel.len() == 2).then(|| repo_de(&rel.join("/"))).flatten().ok_or(
+        "Este modelo não está numa pasta publicador\\repositório, então o app não sabe de onde ele veio. Baixe o mmproj pela página do Hugging Face e ponha na pasta do modelo.",
+    )?;
+    let nome = modelo.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let nome = parte_de(&nome).map_or(nome.clone(), |(n, _, _)| n.to_string());
+    for r in repos_da_visao(&repo) {
+        // O vizinho pode não existir: só o repositório do próprio modelo é obrigatório
+        let itens = match arvore(&r) {
+            Ok(i) => i,
+            Err(e) if r == repo => return Err(e),
+            Err(_) => continue,
+        };
+        if let Some(p) = escolher_mmproj(&itens) {
+            return Ok(Plano { titulo: format!("visão de {nome}"), repo: r, partes: vec![p], pasta, visao_de: Some(caminho.to_string()) });
+        }
+    }
+    Err(format!("Não há arquivo de visão (mmproj) para {nome} no Hugging Face: o modelo pode não ler imagens."))
+}
+
+pub fn iniciar(app: &AppHandle, alvo: Alvo) -> Result<(), String> {
     let d = app.state::<Downloads>();
     if d.rodando.swap(true, Ordering::SeqCst) {
         return Err("Já há um download em andamento.".into());
     }
     d.cancelar.store(false, Ordering::SeqCst);
     let app = app.clone();
+    let visao = matches!(alvo, Alvo::Visao { .. });
+    let espera = match &alvo {
+        Alvo::Modelo { nome, .. } => nome.clone(),
+        Alvo::Visao { .. } => "visão do modelo".into(),
+    };
+    *d.progresso.lock().unwrap() = Progresso::Baixando { modelo: espera, feito: 0, total: 0 };
+    crate::mudou(&app);
     std::thread::spawn(move || {
         let mut provisorios = Vec::new();
-        let fim = match executar(&app, &repo, &nome, &mut provisorios) {
+        let plano = match &alvo {
+            Alvo::Modelo { repo, nome } => plano_modelo(&app, repo, nome),
+            Alvo::Visao { caminho } => plano_visao(&app, caminho),
+        };
+        let titulo = plano.as_ref().map(|p| p.titulo.clone()).unwrap_or_default();
+        let fim = match plano.as_ref().map_err(|e| e.clone()).and_then(|p| executar(&app, p, &mut provisorios)) {
             Ok(m) => Progresso::Concluido { mensagem: m },
             // Cancelado pelo usuário: nada a avisar
             Err(m) if m == CANCELADO => Progresso::Parado,
@@ -309,13 +403,14 @@ pub fn iniciar(app: &AppHandle, repo: String, nome: String) -> Result<(), String
             let _ = std::fs::remove_file(p);
         }
         // A pasta do repositório criada para um download que não terminou
-        let pasta = repo_de(&repo).and_then(|r| destino(&app, &r).ok());
-        if let (Some(raiz), Some(pasta)) = (app.state::<Nucleo>().config().modelos(), pasta) {
-            remover_vazias(&raiz, Some(&pasta));
+        if let (Some(raiz), Ok(p)) = (app.state::<Nucleo>().config().modelos(), &plano) {
+            remover_vazias(&raiz, Some(&p.pasta));
         }
         app.state::<Downloads>().rodando.store(false, Ordering::SeqCst);
         let aviso = match &fim {
-            Progresso::Concluido { .. } => Some(("Modelo baixado", nome.clone())),
+            Progresso::Concluido { .. } if visao => Some(("Visão baixada", titulo.clone())),
+            Progresso::Concluido { .. } => Some(("Modelo baixado", titulo.clone())),
+            Progresso::Erro { mensagem } if visao => Some(("Não deu para baixar a visão", mensagem.clone())),
             Progresso::Erro { mensagem } => Some(("Não deu para baixar o modelo", mensagem.clone())),
             _ => None,
         };
@@ -330,20 +425,15 @@ pub fn iniciar(app: &AppHandle, repo: String, nome: String) -> Result<(), String
     Ok(())
 }
 
-fn executar(app: &AppHandle, repo: &str, nome: &str, provisorios: &mut Vec<PathBuf>) -> Result<String, String> {
-    let repo = repo_de(repo).ok_or("Nome de repositório inválido.")?;
-    let (_, partes) = listar_repo(&repo)?
-        .into_iter()
-        .find(|g| g.0 == nome)
-        .ok_or("Esse arquivo não está mais no repositório.")?;
-    let pasta = destino(app, &repo)?;
+fn executar(app: &AppHandle, plano: &Plano, provisorios: &mut Vec<PathBuf>) -> Result<String, String> {
+    let (repo, partes, pasta, nome) = (&plano.repo, &plano.partes, &plano.pasta, plano.titulo.as_str());
     let finais: Vec<PathBuf> = partes.iter().map(|p| pasta.join(nome_arquivo(&p.caminho))).collect();
     if finais.iter().all(|f| f.is_file()) {
-        return Err("Esse modelo já está na pasta.".into());
+        return Err(if plano.visao_de.is_some() { "A visão já está na pasta do modelo." } else { "Esse modelo já está na pasta." }.into());
     }
     let total: u64 = partes.iter().map(|p| p.tamanho).sum();
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("Não foi possível criar a pasta do modelo: {e}"))?;
-    if let Some(livre) = crate::instalar::livre_em(&pasta) {
+    std::fs::create_dir_all(pasta).map_err(|e| format!("Não foi possível criar a pasta do modelo: {e}"))?;
+    if let Some(livre) = crate::instalar::livre_em(pasta) {
         let precisa = total + (1u64 << 30);
         if livre < precisa {
             return Err(format!(
@@ -378,6 +468,20 @@ fn executar(app: &AppHandle, repo: &str, nome: &str, provisorios: &mut Vec<PathB
         if prov.is_file() {
             std::fs::rename(&prov, fim).map_err(|e| format!("Não foi possível dar o nome final ao modelo: {e}"))?;
         }
+    }
+    if let Some(modelo) = &plano.visao_de {
+        // Quem pediu a visão quer usá-la: já fica ligada nas opções do modelo
+        let n = app.state::<Nucleo>();
+        let mut cfg = n.config();
+        let mut o = cfg.opcoes(modelo);
+        o.visao = true;
+        cfg.definir_opcoes(modelo, o);
+        cfg.salvar(&n.cfg_arquivo)?;
+        *n.cfg.lock().unwrap() = cfg;
+        return Ok(format!(
+            "Visão baixada ({}) e conferida pelo SHA-256, e já ligada nas opções do modelo. Ela entra na próxima vez que ele ligar.",
+            tamanho_txt(total)
+        ));
     }
     let partes_txt = if partes.len() > 1 { format!(", em {} partes", partes.len()) } else { String::new() };
     Ok(format!("{nome} baixado ({}{partes_txt}) e conferido pelo SHA-256. Já aparece na lista de modelos.", tamanho_txt(total)))
@@ -524,6 +628,7 @@ pub fn apagar(app: &AppHandle, caminho: &str) -> Result<String, String> {
 
     // Antes de apagar: depois, o caminho do padrão não existe mais para comparar
     let era_padrao = Path::new(&cfg.modelo_padrao).canonicalize().ok().is_some_and(|p| p == alvo);
+    let opcoes_antes = cfg.modelos_opcoes.len();
     let arquivos = arquivos_do_modelo(&alvo);
     let bytes: u64 = arquivos.iter().filter_map(|a| std::fs::metadata(a).ok()).map(|m| m.len()).sum();
     for a in &arquivos {
@@ -535,11 +640,16 @@ pub fn apagar(app: &AppHandle, caminho: &str) -> Result<String, String> {
     let base = alvo.file_stem().unwrap_or_default().to_string_lossy().to_string();
     let nome = parte_de(&base).map_or(base.as_str(), |(n, _, _)| n);
     let mut m = format!("{nome} apagado: {} liberados.", tamanho_txt(bytes));
+    // As opções guardadas dele saem junto
+    cfg.definir_opcoes(caminho, crate::config::OpcoesModelo::default());
+    cfg.definir_opcoes(&alvo.to_string_lossy(), crate::config::OpcoesModelo::default());
     if era_padrao {
         cfg.modelo_padrao.clear();
+        m.push_str(" Era o modelo padrão: escolha outro nas configurações.");
+    }
+    if era_padrao || cfg.modelos_opcoes.len() != opcoes_antes {
         cfg.salvar(&n.cfg_arquivo)?;
         *n.cfg.lock().unwrap() = cfg;
-        m.push_str(" Era o modelo padrão: escolha outro nas configurações.");
     }
     crate::mudou(app);
     Ok(m)
@@ -635,6 +745,31 @@ mod tests {
         let e = baixar(&agente, &url, &p, &dir.join("y"), &Controle { cancelou: &sim, andou: &|_| {} }).unwrap_err();
         assert_eq!(e, CANCELADO);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn procura_a_visao_no_repositorio_vizinho_sem_o_i1() {
+        assert_eq!(
+            repos_da_visao("mradermacher/Ornith-1.5-35B-A3B-3MPER0RR-abliterated-i1-GGUF"),
+            ["mradermacher/Ornith-1.5-35B-A3B-3MPER0RR-abliterated-i1-GGUF", "mradermacher/Ornith-1.5-35B-A3B-3MPER0RR-abliterated-GGUF"]
+        );
+        assert_eq!(repos_da_visao("unsloth/gemma-4-26B-A4B-it-GGUF"), ["unsloth/gemma-4-26B-A4B-it-GGUF"]);
+        let itens = vec![parte("m.mmproj-f16.gguf", 9), parte("m.mmproj-Q8_0.gguf", 6), parte("m.Q4_K_M.gguf", 50)];
+        assert_eq!(escolher_mmproj(&itens).unwrap().caminho, "m.mmproj-Q8_0.gguf");
+        let sem_q8 = vec![parte("mmproj-F32.gguf", 20), parte("mmproj-BF16.gguf", 10)];
+        assert_eq!(escolher_mmproj(&sem_q8).unwrap().caminho, "mmproj-BF16.gguf");
+        assert!(escolher_mmproj(&[parte("m.gguf", 1)]).is_none());
+    }
+
+    /// Acha o mmproj do Ornith no repositório vizinho, sem baixar. Usa a rede: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn acha_a_visao_do_ornith_de_verdade() {
+        let repos = repos_da_visao("mradermacher/Ornith-1.5-35B-A3B-3MPER0RR-abliterated-i1-GGUF");
+        assert!(arvore(&repos[0]).ok().and_then(|i| escolher_mmproj(&i)).is_none());
+        let p = escolher_mmproj(&arvore(&repos[1]).unwrap()).unwrap();
+        assert!(p.caminho.ends_with(".mmproj-Q8_0.gguf"), "{}", p.caminho);
+        assert_eq!(p.sha256.len(), 64);
     }
 
     #[test]

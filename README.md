@@ -16,6 +16,9 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.
 - **Avisa quando sai versão nova do llama.cpp:** consulta o GitHub uma vez por semana (dá para desligar) e compara o build da versão estável com o da pasta em uso. Os builds diários ficam de fora. Cada versão gera uma notificação do Windows, e o popup mostra as novidades e o botão Instalar.
 - **Instala a versão nova com um clique:** escolhe o build pela placa e pelo driver (o CUDA mais novo que o driver aceita, senão Vulkan, senão CPU), baixa, confere o SHA-256 informado pelo GitHub, extrai numa pasta provisória, testa (`--list-devices`) e só então dá o nome `b<build>`. O runtime do CUDA (~530 MB, igual em todos os builds da mesma versão do CUDA) fica numa pasta `cuda-<versão>` compartilhada, passada ao servidor pelo PATH. Ficam a versão atual e a anterior; as mais velhas e os `cuda-*` sem uso são apagados.
+- **Opções por modelo** ("Opções deste modelo", sob o seletor de modelo no popup): contexto, perfil de raciocínio e visão próprios, por cima das configurações gerais. Ligar (pelo popup, pela bandeja ou pelos atalhos) usa as opções do modelo, e a conta da memória usa o contexto dele e soma a visão quando ligada.
+  - **Visão:** com um `mmproj` na pasta do modelo (o Q8_0 se houver, senão o menor), o servidor liga com `--mmproj`. Sem ele, "Baixar a visão" procura no repositório do modelo e no vizinho sem o "i1" (o mradermacher guarda o mmproj no repositório das quantizações estáticas), baixa com SHA-256 e já liga a visão nas opções.
+  - Mudar uma opção do modelo ligado mostra o aviso de religar, que junta tudo o que só vale ao religar (perfil, contexto, visão e versão do llama.cpp).
 - **Volta à versão anterior do llama.cpp:** nas configurações, "Voltar para a b<anterior>" fixa a versão anterior, sem apagar nada, e "Usar a mais nova" desfaz. Com o servidor ligado, o popup e as configurações oferecem religar com o mesmo modelo. Com o acesso pela rede ligado, a versão escolhida ganha a regra do firewall dela. A limpeza automática nunca apaga a fixada. Instalar uma versão nova solta a fixada, que fica guardada como a anterior.
 - **Perfis de raciocínio** (no popup e no submenu "Raciocínio" da bandeja), escolhidos ao ligar:
   - **Rápido:** sem raciocínio (`--reasoning off`);
@@ -28,7 +31,7 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
   - busca repositórios GGUF no Hugging Face pelo nome (os mais baixados primeiro), ou abre direto um link ou `publicador/repositório`. As quantizações aparecem da menor para a maior, com o que cabe, e a maior que cabe fica destacada;
   - baixa em `<pasta dos modelos>\<publicador>\<repositório>\`, num arquivo provisório que a lista ignora, conferindo o SHA-256 enquanto grava e retomando quando a conexão cai. Só depois de conferido o arquivo ganha o nome `.gguf`;
   - modelo dividido (`-00001-of-00003.gguf`) é baixado, listado e apagado inteiro;
-  - ficam de fora a parte de visão (`mmproj`), as cabeças `mtp-` e os repositórios que pedem login.
+  - a visão (`mmproj`) se baixa pelas opções do modelo; ficam de fora as cabeças `mtp-` e os repositórios que pedem login.
 - **Popup sobre a bandeja:** o clique no ícone abre, encostado nele, o estado, o modelo, a velocidade da última resposta (tok/s gerando e lendo), a RAM e a VRAM. Clicar fora ou apertar Esc esconde o popup. Escondido por 30 s, ele é destruído e o WebView2 devolve a memória (~230 MB com ele aberto).
 
 O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.

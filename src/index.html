@@ -73,6 +73,23 @@
             </div>
             <select class="input" id="sel-modelo"></select>
             <p class="muted dica" id="dica-modelo"></p>
+            <details class="disclosure opcoes-modelo" id="opcoes-modelo" hidden>
+              <summary id="opcoes-resumo">Opções deste modelo</summary>
+              <div class="grade opcoes-grade">
+                <label class="campo"><span>Contexto (tokens)</span><input class="input" id="om-contexto" type="number" min="512" max="262144" step="512"></label>
+                <label class="campo"><span>Raciocínio</span>
+                  <select class="input" id="om-perfil">
+                    <option value="" id="om-perfil-padrao">Padrão</option>
+                    <option value="rapido">Rápido</option>
+                    <option value="equilibrado">Equilibrado</option>
+                    <option value="pensar">Pensar</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check linha-check"><input type="checkbox" id="om-visao"> Visão (ler imagens)</label>
+              <p class="muted dica" id="om-visao-dica"></p>
+              <div class="nota-acoes"><button class="btn" type="button" id="btn-visao-baixar" hidden>Baixar a visão</button></div>
+            </details>
 
             <span class="rotulo" id="rotulo-perfil">Raciocínio</span>
             <div class="seg seg-perfil" id="seg-perfil" role="group" aria-labelledby="rotulo-perfil">

@@ -41,6 +41,8 @@ export const api = {
   religar: () => call('religar'),
   versoesLlama: () => call('versoes_llama'),
   versaoFixar: (versao) => call('versao_fixar', { versao }),
+  modeloOpcoes: (caminho, opcoes) => call('modelo_opcoes', { caminho, opcoes }),
+  visaoBaixar: (caminho) => call('visao_baixar', { caminho }),
 
   // Avisos do Rust quando o estado do servidor muda
   aoMudar: (fn) => window.__TAURI__?.event?.listen('estado', fn),

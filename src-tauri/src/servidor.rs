@@ -2,7 +2,7 @@
 //! opções que economizam memória, ler o log (pronto, tok/s, erro) e desligar. Também adota um servidor
 //! ligado por fora (os scripts antigos), que passa a ser vigiado.
 
-use crate::config::{Config, Perfil};
+use crate::config::{Config, OpcoesModelo, Perfil};
 use crate::memoria::{self, Processo, Ram, Vram, GIB, SEM_JANELA};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -42,8 +42,11 @@ pub struct Estado {
     pub avisou: bool,
     /// Ligado aceitando conexões da rede (com a chave de API).
     pub na_rede: bool,
-    /// Perfil de raciocínio com que o app ligou o servidor (None no adotado: não dá para saber).
+    /// Perfil de raciocínio, contexto e visão com que o app ligou o servidor (None no adotado: não
+    /// dá para saber).
     pub perfil: Option<Perfil>,
+    pub contexto: Option<u32>,
+    pub visao: Option<bool>,
     #[serde(skip)]
     pub desligando: bool,
     /// Abrir o chat no navegador assim que o servidor ficar pronto (--ligar --chat).
@@ -64,6 +67,8 @@ impl Default for Estado {
             avisou: false,
             na_rede: false,
             perfil: None,
+            contexto: None,
+            visao: None,
             desligando: false,
             abrir_chat: false,
         }
@@ -201,25 +206,33 @@ pub struct Modelo {
     /// Pasta relativa à pasta de modelos (publicador\repo).
     pub origem: String,
     pub bytes: u64,
+    /// Arquivo + contexto do modelo, mais a visão quando ligada.
     pub estimativa_gib: f64,
+    /// As opções próprias e o contexto e o raciocínio que valem para ele.
+    pub opcoes: OpcoesModelo,
+    pub contexto: u32,
+    pub perfil: Perfil,
+    /// Arquivo de visão (mmproj) da pasta do modelo, se houver.
+    pub mmproj: Option<String>,
+    pub mmproj_bytes: u64,
 }
 
 /// GGUFs da pasta de modelos, com subpastas (até 4 níveis). Visão (mmproj) e mtp não são modelos para carregar sozinhos.
 pub fn listar_modelos(cfg: &Config) -> Vec<Modelo> {
     let Some(raiz) = cfg.modelos() else { return Vec::new() };
     let mut lista = Vec::new();
-    juntar_gguf(&raiz, &raiz, 0, cfg.contexto, &mut lista);
+    juntar_gguf(&raiz, &raiz, 0, cfg, &mut lista);
     lista.sort_by(|a, b| a.nome.to_lowercase().cmp(&b.nome.to_lowercase()));
     lista
 }
 
-fn juntar_gguf(raiz: &Path, dir: &Path, nivel: u32, contexto: u32, lista: &mut Vec<Modelo>) {
+fn juntar_gguf(raiz: &Path, dir: &Path, nivel: u32, cfg: &Config, lista: &mut Vec<Modelo>) {
     let Ok(itens) = std::fs::read_dir(dir) else { return };
     for e in itens.flatten() {
         let p = e.path();
         if p.is_dir() {
             if nivel < 4 {
-                juntar_gguf(raiz, &p, nivel + 1, contexto, lista);
+                juntar_gguf(raiz, &p, nivel + 1, cfg, lista);
             }
             continue;
         }
@@ -242,14 +255,43 @@ fn juntar_gguf(raiz: &Path, dir: &Path, nivel: u32, contexto: u32, lista: &mut V
             .and_then(|pai| pai.strip_prefix(raiz).ok())
             .map(|r| r.to_string_lossy().to_string())
             .unwrap_or_default();
+        let caminho = p.to_string_lossy().to_string();
+        let ef = cfg.efetivo(&caminho);
+        let mm = mmproj_de(&p);
+        let mm_bytes = mm.as_ref().map_or(0, |m| m.1);
+        let com_visao = if ef.visao { mm_bytes } else { 0 };
         lista.push(Modelo {
-            caminho: p.to_string_lossy().to_string(),
             nome: base.to_string(),
             origem,
             bytes,
-            estimativa_gib: estimativa_gib(bytes, contexto),
+            estimativa_gib: estimativa_gib(bytes + com_visao, ef.contexto),
+            opcoes: cfg.opcoes(&caminho),
+            contexto: ef.contexto,
+            perfil: ef.perfil,
+            mmproj: mm.map(|m| m.0.to_string_lossy().to_string()),
+            mmproj_bytes: mm_bytes,
+            caminho,
         });
     }
+}
+
+/// O arquivo de visão (mmproj) na pasta do modelo, com o tamanho: o Q8_0 se houver, senão o menor.
+pub fn mmproj_de(modelo: &Path) -> Option<(PathBuf, u64)> {
+    let mut achados: Vec<(PathBuf, u64)> = std::fs::read_dir(modelo.parent()?)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let nome = e.file_name().to_string_lossy().to_lowercase();
+            (nome.contains("mmproj") && nome.ends_with(".gguf")).then(|| (e.path(), e.metadata().map(|m| m.len()).unwrap_or(0)))
+        })
+        .collect();
+    achados.sort_by_key(|(p, b)| (!p.to_string_lossy().to_lowercase().contains("q8_0"), *b));
+    achados.into_iter().next()
+}
+
+/// Tamanho do modelo, com todas as partes quando ele é dividido.
+pub fn bytes_do_modelo(caminho: &Path) -> u64 {
+    crate::modelos::arquivos_do_modelo(caminho).iter().filter_map(|a| std::fs::metadata(a).ok()).map(|m| m.len()).sum()
 }
 
 /// Memória que o modelo ocupa, entre RAM e VRAM: o arquivo mais o contexto. Contexto maior que 16k
@@ -268,14 +310,14 @@ pub struct Margem {
     pub ok: bool,
 }
 
-pub fn margem(nucleo: &Nucleo, cfg: &Config, bytes: u64) -> Margem {
+pub fn margem(nucleo: &Nucleo, cfg: &Config, bytes: u64, contexto: u32) -> Margem {
     let ram = memoria::ram();
     let vram_livre = nucleo
         .vram()
         .map(|v| v.total_mib.saturating_sub(v.usada_mib) as f64 / 1024.0)
         .unwrap_or(0.0);
     let ram_livre = ram.disponivel as f64 / GIB;
-    let precisa = estimativa_gib(bytes, cfg.contexto);
+    let precisa = estimativa_gib(bytes, contexto);
     let cabe = ram_livre + vram_livre - cfg.margem_gib;
     Margem { precisa_gib: precisa, ram_livre_gib: ram_livre, vram_livre_gib: vram_livre, cabe_gib: cabe, ok: precisa <= cabe }
 }
@@ -330,10 +372,16 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         return Err("Escolha o modelo padrão nas configurações.".into());
     }
     let arquivo = Path::new(&modelo);
-    let bytes = std::fs::metadata(arquivo).map_err(|_| format!("Modelo não encontrado:\n{modelo}"))?.len();
+    if !arquivo.is_file() {
+        return Err(format!("Modelo não encontrado:\n{modelo}"));
+    }
+    let ef = cfg.efetivo(&modelo);
+    // A visão só entra se o arquivo dela estiver na pasta do modelo
+    let mmproj = if ef.visao { mmproj_de(arquivo) } else { None };
+    let bytes = bytes_do_modelo(arquivo) + mmproj.as_ref().map_or(0, |m| m.1);
     let (exe, _, _) = exe_em_uso(&cfg)?;
 
-    let m = margem(&n, &cfg, bytes);
+    let m = margem(&n, &cfg, bytes, ef.contexto);
     if !m.ok {
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let texto = format!(
@@ -366,7 +414,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         "--host".into(), if cfg.acesso_rede { "0.0.0.0" } else { "127.0.0.1" }.into(),
         "--port".into(), cfg.porta.to_string(),
         "--jinja".into(),
-        "-c".into(), cfg.contexto.to_string(),
+        "-c".into(), ef.contexto.to_string(),
         "-np".into(), "1".into(),
         // Sem mmap e sem mlock: RAM estável desde a carga e nada preso que o Windows não consiga liberar
         "--load-mode".into(), "none".into(),
@@ -376,7 +424,10 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         "--flash-attn".into(), "auto".into(),
         "--cache-ram".into(), cfg.cache_ram_mib.to_string(),
     ];
-    args.extend(args_raciocinio(&cfg));
+    args.extend(args_raciocinio(ef.perfil, cfg.orcamento_raciocinio));
+    if let Some((mm, _)) = &mmproj {
+        args.extend(["--mmproj".into(), mm.to_string_lossy().into_owned()]);
+    }
 
     if cfg.acesso_rede {
         // Por arquivo, e não por argumento: a linha de comando de um processo qualquer um no PC lê
@@ -415,7 +466,9 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
             pid: Some(pid),
             abrir_chat,
             na_rede: cfg.acesso_rede,
-            perfil: Some(cfg.perfil),
+            perfil: Some(ef.perfil),
+            contexto: Some(ef.contexto),
+            visao: Some(mmproj.is_some()),
             ..Estado::default()
         };
     }
@@ -456,12 +509,12 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
 
 /// Opções de raciocínio do perfil. São o padrão do servidor: um pedido ainda pode ligar o raciocínio
 /// (enable_thinking) ou pedir um limite maior (thinking_budget_tokens), medido no b13368.
-pub fn args_raciocinio(cfg: &Config) -> Vec<String> {
-    match cfg.perfil {
+pub fn args_raciocinio(perfil: Perfil, limite: i32) -> Vec<String> {
+    match perfil {
         Perfil::Rapido => vec!["--reasoning".into(), "off".into()],
         Perfil::Equilibrado => vec![
             "--reasoning-budget".into(),
-            cfg.orcamento_raciocinio.to_string(),
+            limite.to_string(),
             "--reasoning-budget-message".into(),
             "Thinking budget reached. Write the complete final answer now.".into(),
         ],
@@ -762,14 +815,30 @@ mod tests {
     }
 
     #[test]
+    fn acha_a_visao_na_pasta_preferindo_o_q8() {
+        let dir = std::env::temp_dir().join("llm-tray-teste-mmproj");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let modelo = dir.join("m.i1-IQ3_M.gguf");
+        std::fs::write(&modelo, "m").unwrap();
+        assert!(mmproj_de(&modelo).is_none());
+        std::fs::write(dir.join("m.mmproj-f16.gguf"), "x".repeat(30)).unwrap();
+        std::fs::write(dir.join("mmproj-BF16.gguf"), "x".repeat(20)).unwrap();
+        // Sem Q8_0: o menor
+        assert!(mmproj_de(&modelo).unwrap().0.ends_with("mmproj-BF16.gguf"));
+        std::fs::write(dir.join("m.mmproj-Q8_0.gguf"), "x".repeat(25)).unwrap();
+        assert_eq!(mmproj_de(&modelo).unwrap(), (dir.join("m.mmproj-Q8_0.gguf"), 25));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn cada_perfil_passa_as_suas_opcoes() {
-        use crate::config::{Config, Perfil};
-        let c = |perfil| Config { perfil, orcamento_raciocinio: 1500, ..Config::default() };
-        assert_eq!(args_raciocinio(&c(Perfil::Rapido)), ["--reasoning", "off"]);
-        let eq = args_raciocinio(&c(Perfil::Equilibrado));
+        use crate::config::Perfil;
+        assert_eq!(args_raciocinio(Perfil::Rapido, 1500), ["--reasoning", "off"]);
+        let eq = args_raciocinio(Perfil::Equilibrado, 1500);
         assert_eq!(&eq[..2], ["--reasoning-budget", "1500"]);
         assert_eq!(eq[2], "--reasoning-budget-message");
-        assert!(args_raciocinio(&c(Perfil::Pensar)).is_empty());
+        assert!(args_raciocinio(Perfil::Pensar, 1500).is_empty());
     }
 
     #[test]
