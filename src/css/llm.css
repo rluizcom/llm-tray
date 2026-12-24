@@ -130,6 +130,17 @@ select.input option { background: var(--surface); color: var(--text); }
 .dialog .nota-dl { margin: 6px 0 4px; }
 #modelos-msg.is-warn, #hf-msg.is-warn { color: var(--warn); }
 
+/* Histórico de velocidade: uma tabela por modelo, com as versões do llama.cpp nas linhas */
+#vel-lista .lm-info { flex-basis: 100%; }
+#vel-lista .dica { flex-basis: 100%; }
+.tab-vel { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.tab-vel th, .tab-vel td { padding: 3px 0 3px 8px; font-weight: 400; text-align: right; white-space: nowrap; }
+.tab-vel th:first-child { padding-left: 0; text-align: left; }
+.tab-vel thead th { font-size: var(--fs-xs); color: var(--muted); }
+.tab-vel tbody tr { border-top: 1px solid var(--border); }
+.tab-vel .forte { font-weight: 600; }
+.vel-confirma { margin-top: 6px; }
+
 @media (forced-colors: active) {
   .lista-modelos > li { border: 1px solid CanvasText; }
   .lista-modelos > li.is-sugerido { border-width: 1px 1px 1px 4px; box-shadow: none; }

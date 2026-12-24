@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { iniciarModelos } from './modelos.js';
+import { iniciarVelocidade } from './velocidade.js';
 import { applyAppearance, bindAppearance, loadConfig, saveConfig, showVersion } from './settings.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -340,6 +341,11 @@ const gerencia = iniciarModelos({
   aoMudarAltura: () => ajustarAltura(),
 });
 
+// ---- Histórico de velocidade ----
+
+const velocidade = iniciarVelocidade({ aoMudarAltura: () => ajustarAltura() });
+$('#btn-velocidade').addEventListener('click', () => velocidade.abrir());
+
 // ---- Configurações ----
 
 const campos = () => $$('[data-cfg]', $('#form-config'));
@@ -552,7 +558,7 @@ $('#form-config').addEventListener('submit', async (ev) => {
 
 await carregarModelos();
 await atualizar();
-api.aoMudar?.(atualizar);
+api.aoMudar?.(() => { atualizar(); velocidade.atualizar(); });
 
 // Popup: a altura acompanha o conteúdo, e as configurações abertas pedem espaço para o diálogo.
 // O Rust só mostra o popup depois do primeiro ajuste, já com o conteúdo carregado.
@@ -562,13 +568,13 @@ function ajustarAltura() {
   // A borda do cartão (só no alto contraste) também conta, senão sobra rolagem de 2 px
   const borda = main.offsetHeight - main.clientHeight;
   const conteudo = $('.topo').offsetHeight + $('.painel').offsetHeight + borda + $('.statusbar').offsetHeight;
-  const dialogo = $('#config').open || $('#modelos').open;
+  const dialogo = $('dialog[open]');
   api.ajustarPopup(dialogo ? Math.max(conteudo, ALTURA_CONFIG) : conteudo).catch(() => {});
 }
 new ResizeObserver(ajustarAltura).observe($('.painel'));
 $('#config').addEventListener('close', ajustarAltura);
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && !$('#config').open && !$('#modelos').open) api.esconderPopup().catch(() => {});
+  if (ev.key === 'Escape' && !$('dialog[open]')) api.esconderPopup().catch(() => {});
 });
 
 setInterval(() => { if (!document.hidden) atualizar(); }, 1500);

@@ -111,7 +111,11 @@
             </div>
           </section>
 
-          <section class="bloco" aria-label="Velocidade">
+          <section class="bloco" aria-labelledby="titulo-velocidade">
+            <div class="linha-rotulo">
+              <h2 class="section-label" id="titulo-velocidade">Servidor</h2>
+              <button class="btn btn-ghost btn-mini" type="button" id="btn-velocidade">Histórico de velocidade</button>
+            </div>
             <div class="stats">
               <div><b id="st-gen">–</b><span>tok/s gerando</span></div>
               <div><b id="st-prompt">–</b><span>tok/s lendo</span></div>
@@ -181,7 +185,33 @@
       </div>
       <p class="muted dica" id="hf-msg" role="status"></p>
       <ul class="lista-modelos" id="hf-lista"></ul>
-      <p class="muted dica">Aceita também <code>publicador/repositório</code>. "Cabe" segue a mesma conta do Ligar: o arquivo mais o contexto, na RAM livre mais a VRAM livre, deixando a margem. Fica de fora a parte de visão (mmproj) e os repositórios que pedem login.</p>
+      <p class="muted dica">Aceita também <code>publicador/repositório</code>. "Cabe" segue a mesma conta do Ligar: o arquivo mais o contexto, na RAM livre mais a VRAM livre, deixando a margem. A visão (mmproj) se baixa nas opções do modelo, no popup. Repositórios que pedem login ficam de fora.</p>
+    </section>
+  </dialog>
+
+  <dialog id="velocidade" class="dialog dialog-wide" aria-labelledby="velocidade-titulo">
+    <header>
+      <h2 id="velocidade-titulo" class="display">Velocidade</h2>
+      <button class="icon-btn" type="button" id="btn-vel-fechar" aria-label="Fechar">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+
+    <section>
+      <div class="section-label">Média em tok/s, por versão do llama.cpp</div>
+      <p class="muted dica" id="vel-vazio" hidden>Nenhuma resposta gravada ainda. Ligue um modelo e converse com ele: cada resposta entra aqui.</p>
+      <ul class="lista-modelos" id="vel-lista"></ul>
+      <p class="muted dica" id="vel-msg" role="status"></p>
+    </section>
+
+    <section id="vel-rodape" hidden>
+      <p class="muted dica">Conversa longa é mais lenta e entra na mesma média: compare versões com várias respostas em cada uma. "Lendo" conta só leituras de 100 tokens ou mais. O app guarda os números das últimas 5.000 respostas, nunca o texto.</p>
+      <div class="nota-acoes" id="vel-limpar"><button class="btn btn-ghost btn-danger" type="button" id="btn-vel-limpar">Limpar histórico</button></div>
+      <div class="lm-confirma vel-confirma" id="vel-confirma" hidden>
+        <span>Apagar todas as velocidades guardadas? Não dá para desfazer.</span>
+        <button class="btn btn-danger btn-primary" type="button" id="btn-vel-sim">Apagar</button>
+        <button class="btn btn-ghost" type="button" id="btn-vel-cancelar">Cancelar</button>
+      </div>
     </section>
   </dialog>
 

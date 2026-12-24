@@ -8,6 +8,7 @@ mod memoria;
 mod modelos;
 mod rede;
 mod servidor;
+mod velocidade;
 mod vigia;
 
 use config::{Config, OpcoesModelo, Perfil};
@@ -443,6 +444,18 @@ fn abrir_log(app: AppHandle) {
     }
 }
 
+/// Médias por modelo e versão do llama.cpp, do histórico de respostas.
+#[tauri::command]
+async fn velocidade_ler(app: AppHandle) -> Vec<velocidade::PorModelo> {
+    let respostas = app.state::<velocidade::Historico>().ler();
+    velocidade::resumir(&respostas, &servidor::listar_modelos(&app.state::<Nucleo>().config()))
+}
+
+#[tauri::command]
+async fn velocidade_limpar(app: AppHandle) -> Result<(), String> {
+    app.state::<velocidade::Historico>().limpar()
+}
+
 #[tauri::command]
 async fn escolher_pasta(window: tauri::WebviewWindow, titulo: String, atual: Option<String>) -> Option<String> {
     // Com a janela como dona, o seletor abre sobre o app, e não no canto da tela
@@ -480,6 +493,7 @@ pub fn run() {
             let cfg_arquivo = caminhos.app_config_dir()?.join("config.json");
             let log = caminhos.app_log_dir()?.join("llama-server.log");
             app.manage(atualizacao::Atualizacao::nova(cfg_arquivo.with_file_name("atualizacao.json")));
+            app.manage(velocidade::Historico::novo(cfg_arquivo.with_file_name("velocidade.jsonl")));
             app.manage(Nucleo::novo(cfg_arquivo, log));
             app.manage(janela::Popup::default());
             app.manage(instalar::Instalacao::default());
@@ -543,6 +557,8 @@ pub fn run() {
             versao_fixar,
             visao_baixar,
             modelo_opcoes,
+            velocidade_ler,
+            velocidade_limpar,
         ])
         // Popup de bandeja: clicar fora esconde
         .on_window_event(|w, ev| {

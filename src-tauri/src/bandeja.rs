@@ -138,7 +138,7 @@ fn resumo(e: &servidor::Estado) -> String {
         Fase::Ligando => "Ligando…".into(),
         Fase::Erro => "Erro ao ligar".into(),
         Fase::Ligado => {
-            let vel = e.tok_s.map(|v| format!(" · {v:.1} tok/s")).unwrap_or_default();
+            let vel = e.tok_s.map(|v| format!(" · {} tok/s", crate::memoria::num(v))).unwrap_or_default();
             let fora = if e.adotado { " por fora" } else { "" };
             let perfil = e.perfil.map(|p| format!(" · {}", p.nome())).unwrap_or_default();
             format!("Ligado{fora}{vel}{perfil}")
@@ -177,7 +177,7 @@ fn montar_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let modelos = servidor::listar_modelos(&cfg);
     let outros = Submenu::with_id(app, "outros", "Ligar outro modelo", parado && !modelos.is_empty())?;
     for m in &modelos {
-        let rotulo = format!("{}  ({:.1} GiB)", nome_curto(&m.caminho), m.bytes as f64 / crate::memoria::GIB);
+        let rotulo = format!("{}  ({} GiB)", nome_curto(&m.caminho), crate::memoria::num(m.bytes as f64 / crate::memoria::GIB));
         outros.append(&MenuItem::with_id(app, format!("{PREFIXO_MODELO}{}", m.caminho), rotulo, true, None::<&str>)?)?;
     }
 

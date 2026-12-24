@@ -32,6 +32,10 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
   - baixa em `<pasta dos modelos>\<publicador>\<repositório>\`, num arquivo provisório que a lista ignora, conferindo o SHA-256 enquanto grava e retomando quando a conexão cai. Só depois de conferido o arquivo ganha o nome `.gguf`;
   - modelo dividido (`-00001-of-00003.gguf`) é baixado, listado e apagado inteiro;
   - a visão (`mmproj`) se baixa pelas opções do modelo; ficam de fora as cabeças `mtp-` e os repositórios que pedem login.
+- **Histórico de velocidade** (botão "Histórico de velocidade" no popup): a média de cada modelo por versão do llama.cpp, gerando e lendo, com o número de respostas e a data da última. Serve para comparar modelos e ver se uma versão nova piorou algo.
+  - Cada resposta do servidor ligado pelo app vira uma linha com data, modelo, versão, contexto, perfil, tokens e tempos, venha do chat, da API ou de outro aparelho. O texto da conversa nunca é gravado.
+  - A média é o total de tokens pelo total de tempo, então uma resposta curta pesa pouco. A leitura só conta com 100 tokens ou mais: com o cache de prompt, o servidor lê 1 ou 2 tokens e a velocidade sai sem sentido. O "lendo" do popup segue a mesma regra.
+  - Ficam as últimas 5.000 respostas, e "Limpar histórico" apaga tudo. O servidor ligado por fora do app não entra, porque o app não lê o log dele.
 - **Popup sobre a bandeja:** o clique no ícone abre, encostado nele, o estado, o modelo, a velocidade da última resposta (tok/s gerando e lendo), a RAM e a VRAM. Clicar fora ou apertar Esc esconde o popup. Escondido por 30 s, ele é destruído e o WebView2 devolve a memória (~230 MB com ele aberto).
 
 O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
@@ -47,7 +51,7 @@ O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
 - **Pasta do llama.cpp:** pode ter o `llama-server.exe` direto ou uma subpasta por build (`b12977`, `b13001`...). Com subpastas, o app usa a mais nova, ou a fixada nas configurações.
 - **Pasta dos modelos:** os `.gguf` são lidos com subpastas (até 4 níveis). Sem pasta configurada, o app usa `models` dentro da pasta do llama.cpp. Arquivos `mmproj` (visão) e `mtp-` ficam fora da lista, e um modelo dividido aparece uma vez, pela parte 1.
 
-A configuração fica em `%APPDATA%\com.rluiz.llm-tray\config.json` e o log do servidor em `%LOCALAPPDATA%\com.rluiz.llm-tray\logs\llama-server.log`.
+A configuração fica em `%APPDATA%\com.rluiz.llm-tray\config.json`, o histórico de velocidade em `velocidade.jsonl`, na mesma pasta, e o log do servidor em `%LOCALAPPDATA%\com.rluiz.llm-tray\logs\llama-server.log`.
 
 ## Comandos de linha
 
@@ -95,8 +99,10 @@ Testes: `cargo test` na pasta `src-tauri`. O `cargo test -- --ignored` roda tamb
 | `src-tauri/src/atualizacao.rs` | Aviso de versão nova do llama.cpp (versão estável do GitHub) |
 | `src-tauri/src/instalar.rs` | Instalação da versão nova: escolha do build, download, SHA-256, extração, teste e limpeza |
 | `src-tauri/src/modelos.rs` | Gerência dos modelos: busca e arquivos do Hugging Face, download com SHA-256 e retomada, apagar |
+| `src-tauri/src/velocidade.rs` | Histórico de velocidade: linhas de tempo do log, arquivo e médias |
 | `src-tauri/src/config.rs` | Configuração em JSON |
 | `src/js/app.js` | Popup: estado, modelos, memória, configurações e altura pelo conteúdo |
 | `src/js/modelos.js` | Janela "Modelos": lista da pasta, busca no Hugging Face e andamento do download |
+| `src/js/velocidade.js` | Janela "Velocidade": médias por modelo e versão, limpar |
 | `src/css/llm.css` | Diagramação do popup |
 | `src/css/tokens.css`, `components.css`, `app.css`, `js/settings.js`, `js/boot.js` | Visual do modelo de app (tokens, moldura e cartão, barra de título sem clarão) |

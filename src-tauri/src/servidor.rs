@@ -4,6 +4,7 @@
 
 use crate::config::{Config, OpcoesModelo, Perfil};
 use crate::memoria::{self, Processo, Ram, Vram, GIB, SEM_JANELA};
+use crate::velocidade::{self, Historico, Resposta, Tempo};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -379,7 +380,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     // A visão só entra se o arquivo dela estiver na pasta do modelo
     let mmproj = if ef.visao { mmproj_de(arquivo) } else { None };
     let bytes = bytes_do_modelo(arquivo) + mmproj.as_ref().map_or(0, |m| m.1);
-    let (exe, _, _) = exe_em_uso(&cfg)?;
+    let (exe, versao, _) = exe_em_uso(&cfg)?;
 
     let m = margem(&n, &cfg, bytes, ef.contexto);
     if !m.ok {
@@ -458,6 +459,19 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
         use std::os::windows::io::AsRawHandle;
         prender_no_job(n.job, filho.as_raw_handle() as usize);
     }
+    // O que vai junto de cada resposta no histórico de velocidade
+    let base = Resposta {
+        em: 0,
+        modelo: modelo.clone(),
+        versao,
+        contexto: ef.contexto,
+        perfil: ef.perfil,
+        visao: mmproj.is_some(),
+        lidos: 0,
+        ms_lendo: 0.0,
+        gerados: 0,
+        ms_gerando: 0.0,
+    };
     {
         let mut e = n.estado.lock().unwrap();
         *e = Estado {
@@ -477,7 +491,7 @@ fn ligar_agora(app: &AppHandle, modelo: Option<String>, abrir_chat: bool) -> Res
     let stderr = filho.stderr.take().expect("stderr com pipe");
     let log = n.log.clone();
     let app_leitor = app.clone();
-    let leitor = std::thread::spawn(move || ler_log(&app_leitor, pid, stderr, &log));
+    let leitor = std::thread::spawn(move || ler_log(&app_leitor, pid, stderr, &log, base));
 
     // Espera o processo sair e o leitor terminar (ele guarda o fim do log para a mensagem de erro)
     let app_fim = app.clone();
@@ -541,10 +555,13 @@ pub fn religar(app: &AppHandle) {
     });
 }
 
-/// Lê o stderr do servidor: grava no log, marca "pronto" e guarda a velocidade da última resposta.
-fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path) {
+/// Lê o stderr do servidor: grava no log, marca "pronto" e guarda a velocidade da última resposta,
+/// também no histórico.
+fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path, base: Resposta) {
     let mut arquivo = std::fs::File::create(log).ok();
     let mut ultimas: VecDeque<String> = VecDeque::new();
+    // A linha da leitura vem antes da linha da geração, da mesma resposta
+    let mut leitura: Option<Tempo> = None;
     let leitor = BufReader::new(stderr);
     for linha in leitor.split(b'\n').map_while(Result::ok) {
         let linha = String::from_utf8_lossy(&linha).trim_end().to_string();
@@ -554,6 +571,7 @@ fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path) {
         let n = app.state::<Nucleo>();
         let mut avisar = false;
         let mut chat = false;
+        let mut resposta = None;
         {
             let mut e = n.estado.lock().unwrap();
             if e.pid != Some(pid) {
@@ -563,14 +581,32 @@ fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path) {
                 e.fase = Fase::Ligado;
                 chat = std::mem::take(&mut e.abrir_chat);
                 avisar = true;
-            } else if let Some(v) = tokens_por_segundo(&linha) {
-                if linha.contains("prompt eval time") {
-                    e.prompt_tok_s = Some(v);
-                } else if linha.contains("eval time") {
-                    e.tok_s = Some(v);
+            } else if let Some(t) = Tempo::ler(&linha) {
+                if t.leitura {
+                    leitura = Some(t);
+                    if t.tokens >= velocidade::LEITURA_MINIMA {
+                        e.prompt_tok_s = t.por_segundo();
+                    }
+                } else {
+                    let l = leitura.take();
+                    if let Some(v) = t.por_segundo() {
+                        e.tok_s = Some(v);
+                        resposta = Some(Resposta {
+                            em: velocidade::agora(),
+                            lidos: l.map_or(0, |l| l.tokens),
+                            ms_lendo: l.map_or(0.0, |l| l.ms),
+                            gerados: t.tokens,
+                            ms_gerando: t.ms,
+                            ..base.clone()
+                        });
+                    }
                     avisar = true;
                 }
             }
+        }
+        // Antes do aviso, para a janela já ler o histórico com esta resposta
+        if let Some(r) = resposta {
+            let _ = app.state::<Historico>().gravar(&r);
         }
         if avisar {
             crate::mudou(app);
@@ -590,13 +626,6 @@ fn ler_log(app: &AppHandle, pid: u32, stderr: impl Read, log: &Path) {
         let fim: Vec<String> = ultimas.into_iter().filter(|l| !l.trim().is_empty()).collect();
         e.erro = Some(format!("O llama-server fechou ao carregar.\n\n{}", fim.join("\n")));
     }
-}
-
-/// Velocidade das linhas de tempo do llama-server: "... (48.79 ms per token, 20.49 tokens per second)".
-pub fn tokens_por_segundo(linha: &str) -> Option<f64> {
-    let i = linha.find("tokens per second")?;
-    let antes = linha[..i].trim_end();
-    antes.rsplit([' ', ',', '(']).find(|s| !s.is_empty())?.parse().ok()
 }
 
 /// O processo saiu (desligado, caiu ou não subiu).
@@ -783,15 +812,6 @@ fn prender_no_job(job: usize, processo: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn le_velocidade_das_linhas_de_tempo() {
-        let gen = "0.24.210.698 I slot print_timing: id  0 | task 0 |        eval time =    5318.55 ms /   110 tokens (   48.79 ms per token,    20.49 tokens per second)";
-        let pre = "0.24.210.692 I slot print_timing: id  0 | task 0 | prompt eval time =     599.18 ms /    21 tokens (   28.53 ms per token,    35.05 tokens per second)";
-        assert_eq!(tokens_por_segundo(gen), Some(20.49));
-        assert_eq!(tokens_por_segundo(pre), Some(35.05));
-        assert_eq!(tokens_por_segundo("listening on http://127.0.0.1:8089"), None);
-    }
 
     #[test]
     fn usa_a_versao_fixada_e_volta_a_mais_nova_se_ela_sumir() {
