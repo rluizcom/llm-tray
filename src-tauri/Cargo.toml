@@ -1,6 +1,6 @@
 [package]
 name = "llm-tray"
-version = "0.1.0"
+version = "1.0.0"
 description = "App de bandeja que liga e desliga o llama.cpp oficial e protege o PC de travar por falta de memória"
 authors = ["Robson Luiz"]
 repository = "https://github.com/rluizcom/llm-tray"
