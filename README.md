@@ -44,7 +44,9 @@ Já tem o llama.cpp? Use **Já tenho** e aponte as pastas.
 
 > ⚠️ **Aviso do Windows**
 >
-> O instalador ainda não tem assinatura digital. O SmartScreen pode avisar que o app não é reconhecido, e o Smart App Control do Windows 11, onde estiver ligado, bloqueia a instalação. Não desligue essa proteção por causa dele: espere uma versão assinada ou [compile pelo código](docs/desenvolvimento.md).
+> O instalador não tem assinatura digital, então o SmartScreen pode avisar que o app não é reconhecido. Para continuar, clique em **Mais informações** e em **Executar assim mesmo**. Antes, se quiser, confira a origem do arquivo logo abaixo.
+>
+> Com o **Smart App Control** do Windows 11 ligado, o LLM Tray não funciona: o Windows bloqueia o instalador e pode bloquear também o llama.cpp oficial, que não é assinado. Não recomendo desligar essa proteção só por causa do app. Para ver se ela está ligada: Segurança do Windows > Controle de aplicativos e do navegador.
 
 <details>
 <summary>Conferir a origem do instalador</summary>
