@@ -1,0 +1,65 @@
+# Gera o instalador a partir do código da main e o põe num rascunho de release.
+# Só roda à mão (Actions > Instalador > Run workflow). Publicar o rascunho, que cria a tag, também é à mão.
+name: Instalador
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # criar o rascunho da release
+      id-token: write # assinar o atestado de origem
+      attestations: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust e Tauri CLI
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          npm install -g @tauri-apps/cli@2.11.5
+
+      - name: Licenças de terceiros em dia
+        run: |
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+          python scripts/gerar-licencas.py --conferir
+
+      - name: Testes
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Instalador
+        id: build
+        run: |
+          tauri build -- --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $versao = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory saida | Out-Null
+          $exe = "saida/LLM-Tray_${versao}_x64-setup.exe"
+          Move-Item "src-tauri/target/release/bundle/nsis/LLM Tray_${versao}_x64-setup.exe" $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $exe -Leaf)" | Set-Content "$exe.sha256"
+          "versao=$versao" >> $env:GITHUB_OUTPUT
+          "SHA-256 do instalador: ``$hash``" | Tee-Object -FilePath saida/notas.md
+          Get-Content saida/notas.md >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Atestado de origem
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: saida/*.exe
+
+      - name: Rascunho da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ steps.build.outputs.versao }}
+        run: |
+          gh release create "v$env:VERSAO" --draft --target $env:GITHUB_SHA --title "LLM Tray $env:VERSAO" --notes-file saida/notas.md (Get-ChildItem saida/*.exe, saida/*.sha256).FullName

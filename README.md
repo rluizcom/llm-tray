@@ -131,6 +131,6 @@ Testes: `cargo test` na pasta `src-tauri`. O `cargo test -- --ignored` roda tamb
 
 ## Licença
 
-[MIT](LICENSE). As fontes em `src/fonts` (Inter, Space Grotesk e JetBrains Mono) têm licença própria, a SIL Open Font License, nos arquivos `OFL-*.txt` da mesma pasta.
+[MIT](LICENSE). As fontes em `src/fonts` (Inter, Space Grotesk e JetBrains Mono) têm licença própria, a SIL Open Font License, nos arquivos `OFL-*.txt` da mesma pasta. As licenças dos pacotes Rust que entram no executável estão em [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), que vai junto no instalador. Depois de mudar uma dependência, rode `python scripts/gerar-licencas.py`.
 
 Projeto independente, sem vínculo com o llama.cpp nem com o Hugging Face.
