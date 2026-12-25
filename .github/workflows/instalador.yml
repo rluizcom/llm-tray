@@ -40,7 +40,10 @@ jobs:
       - name: Instalador
         id: build
         run: |
-          tauri build -- --locked
+          tauri build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # As versões são as do Cargo.lock conferido nos testes
+          git diff --exit-code -- src-tauri/Cargo.lock
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $versao = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory saida | Out-Null
