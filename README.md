@@ -11,10 +11,12 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
   - `--load-mode none`: sem mmap e sem mlock, então nada fica preso na RAM;
   - `--fit on` e `-np 1`;
   - `--cache-ram` limitado a 1024 MiB. O padrão do servidor é 8192, que fez o processo crescer ~6,5 GiB numa bateria de testes.
-- **Confere a margem antes de carregar.** O modelo (arquivo + contexto) tem de caber na RAM livre mais a VRAM livre, deixando 8 GiB sobrando. Se não couber, pergunta antes de carregar.
-- **Vigia a RAM do PC inteiro** a cada 3 s, desde a carga:
+- **Confere a margem antes de carregar.** O modelo (arquivo + contexto) tem de caber na RAM livre mais a VRAM livre, deixando uma margem sobrando: um quarto da RAM do PC, de 2 a 8 GiB. Se não couber, pergunta antes de carregar.
+- **Vigia a RAM do PC inteiro** a cada 3 s, desde a carga. Num PC de 32 GB:
   - abaixo de 5 GiB disponíveis, avisa e mostra os programas que mais ocupam memória;
   - abaixo de 3 GiB, desliga o servidor antes de o Windows começar a paginar.
+
+  Com 16 GB os limites são 2,5 e 1,5 GiB, e com 8 GB, 1,5 e 1 GiB. Os três se mudam nas configurações.
 - **O servidor é filho do app** (Job Object): se o app fechar ou cair, o servidor cai junto e não fica sem vigia.
 - **Acesso de outros aparelhos (opcional, desligado por padrão):** o servidor passa a escutar em todas as interfaces, e o celular chega pelo IP do Wi-Fi ou pelo do Tailscale. Exige uma chave de API gerada pelo app, passada ao servidor por arquivo (não aparece na linha de comando). O botão "Liberar no firewall" cria uma regra de entrada só para a sub-rede local e a faixa do Tailscale (100.64.0.0/10), com permissão de administrador.
 - **Servidor ligado por fora:** se achar um `llama-server` da pasta configurada que o app não ligou, ele o adota e passa a vigiar.

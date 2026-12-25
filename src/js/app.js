@@ -241,7 +241,7 @@ function render(s) {
   $('#btn-vc-baixar').hidden = !s.falta_vc;
   $('#btn-llama-instalar').hidden = !s.instalar_llama || s.falta_vc;
   $('#btn-baixar-modelo').hidden = !!s.erro_llama;
-  $('#btn-configurar').textContent = s.instalar_llama ? 'Já tenho' : 'Configurar';
+  $('#btn-configurar').textContent = s.instalar_llama && !s.falta_vc ? 'Já tenho' : 'Configurar';
   $('#btn-configurar').classList.toggle('btn-ghost', s.instalar_llama || !s.erro_llama);
   $('#nota-config-texto').textContent = falta || '';
 

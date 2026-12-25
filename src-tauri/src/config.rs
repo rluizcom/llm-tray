@@ -91,8 +91,20 @@ pub struct Config {
     pub modelos_opcoes: BTreeMap<String, OpcoesModelo>,
 }
 
+/// Margem, aviso e corte padrão (GiB) pela RAM do PC: um quarto dela, e 5/8 e 3/8 disso. Vai de 2 a 8 GiB
+/// de margem: 32 GB ficam com 8/5/3, 16 GB com 4/2,5/1,5 e 8 GB com 2/1,5/1. Com 8 GiB fixos, num PC de
+/// 8 GB não cabia modelo nenhum. Sempre para cima, de 0,5 em 0,5 (parte da RAM fica com a placa de vídeo).
+fn limites(total: u64) -> (f64, f64, f64) {
+    let gib = total as f64 / (1u64 << 30) as f64;
+    let meio = |v: f64| (v * 2.0).ceil() / 2.0;
+    // Sem a leitura da RAM, vale o mais seguro
+    let margem = if total == 0 { 8.0 } else { meio(gib / 4.0).clamp(2.0, 8.0) };
+    (margem, meio(margem * 5.0 / 8.0), meio(margem * 3.0 / 8.0))
+}
+
 impl Default for Config {
     fn default() -> Self {
+        let (margem_gib, aviso_gib, critico_gib) = limites(crate::memoria::ram().total);
         Self {
             pasta_llama: String::new(),
             pasta_modelos: String::new(),
@@ -103,9 +115,9 @@ impl Default for Config {
             threads: 6,
             perfil: Perfil::Equilibrado,
             orcamento_raciocinio: LIMITE_EQUILIBRADO,
-            margem_gib: 8.0,
-            aviso_gib: 5.0,
-            critico_gib: 3.0,
+            margem_gib,
+            aviso_gib,
+            critico_gib,
             acesso_rede: false,
             chave_api: String::new(),
             avisar_versao: true,
@@ -206,7 +218,18 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, Perfil, LIMITE_EQUILIBRADO};
+    use super::{limites, Config, Perfil, LIMITE_EQUILIBRADO};
+
+    #[test]
+    fn limites_acompanham_a_ram_do_pc() {
+        let gib = |g: f64| (g * (1u64 << 30) as f64) as u64;
+        assert_eq!(limites(gib(63.7)), (8.0, 5.0, 3.0));
+        assert_eq!(limites(gib(31.7)), (8.0, 5.0, 3.0));
+        assert_eq!(limites(gib(15.7)), (4.0, 2.5, 1.5));
+        assert_eq!(limites(gib(7.9)), (2.0, 1.5, 1.0));
+        assert_eq!(limites(gib(3.9)), (2.0, 1.5, 1.0));
+        assert_eq!(limites(0), (8.0, 5.0, 3.0));
+    }
 
     #[test]
     fn opcoes_do_modelo_ficam_por_cima_das_gerais() {
