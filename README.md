@@ -57,7 +57,11 @@ A interface é só em português do Brasil.
 
 ## Instalar
 
-Ainda não há instalador publicado. Para usar, compile pelo passo a passo de "Rodar e compilar": o `tauri build` gera um instalador para o usuário atual, sem precisar de administrador. Ele não tem assinatura digital, então o SmartScreen do Windows pode avisar ao abrir.
+Baixe o `LLM-Tray_<versão>_x64-setup.exe` na [última versão](https://github.com/rluizcom/llm-tray/releases/latest) e abra. Ele instala para o usuário atual, sem precisar de administrador.
+
+O instalador ainda não tem assinatura digital. O SmartScreen pode avisar que o app não é reconhecido, e o Smart App Control do Windows 11, onde estiver ligado, bloqueia a instalação. Não desligue essa proteção por causa dele: espere uma versão assinada ou compile pelo código.
+
+Ele é feito pelo GitHub Actions a partir deste código. Para conferir a origem: `gh attestation verify <arquivo> -R rluizcom/llm-tray`.
 
 Na primeira vez, clique em **Instalar o llama.cpp** e escolha onde guardá-lo: o app baixa a versão certa para a sua placa de vídeo. Se a pasta escolhida já tiver outros arquivos, ele cria uma subpasta `llama.cpp`. Depois, **Baixar um modelo** abre a busca no Hugging Face. Se você já tem o llama.cpp, **Já tenho** abre as configurações para apontar as pastas.
 
