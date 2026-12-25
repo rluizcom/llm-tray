@@ -2,6 +2,10 @@
 
 App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/ggml-org/llama.cpp) oficial (`llama-server`) e protege o PC de travar por falta de memória. Feito para quem roda modelo local num PC de uso diário, com o navegador e outros apps abertos ao mesmo tempo.
 
+<p align="center">
+  <img src="docs/popup.png" width="496" alt="Popup do LLM Tray com um modelo ligado: perfil de raciocínio, velocidade em tokens por segundo e uso de RAM e VRAM">
+</p>
+
 - **Abre com o Windows sem carregar modelo nenhum.** Só na bandeja, ocupa ~24 MB de memória privada.
 - **Liga com as opções que economizam memória:**
   - `--load-mode none`: sem mmap e sem mlock, então nada fica preso na RAM;
