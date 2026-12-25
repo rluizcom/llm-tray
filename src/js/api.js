@@ -28,6 +28,7 @@ export const api = {
   versaoDispensar: () => call('versao_dispensar'),
   versaoAbrir: (baixar) => call('versao_abrir', { baixar }),
   versaoInstalar: () => call('versao_instalar'),
+  vcBaixar: () => call('vc_baixar'),
   llamaInstalar: (pasta) => call('llama_instalar', { pasta }),
   versaoCancelar: () => call('versao_cancelar'),
   versaoFechar: () => call('versao_fechar'),

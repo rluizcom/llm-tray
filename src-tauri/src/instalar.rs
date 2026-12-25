@@ -96,6 +96,16 @@ fn pasta_llama(app: &AppHandle) -> Option<PathBuf> {
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
 
+/// O llama.cpp oficial usa o runtime do Visual C++, que não vem no Windows: num PC novo ele nem abre
+/// (código 0xC0000135, medido no Windows Sandbox em 24/12/2026).
+pub fn falta_vc() -> bool {
+    let sistema = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("System32");
+    ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"].iter().any(|d| !sistema.join(d).is_file())
+}
+
+/// Página de download oficial do runtime (vai direto ao instalador da Microsoft).
+pub const URL_VC: &str = "https://aka.ms/vc14/vc_redist.x64.exe";
+
 /// Onde pôr o llama.cpp a partir da pasta escolhida: ela mesma, se já tiver um, estiver vazia ou se chamar
 /// llama.cpp. Senão, uma subpasta llama.cpp, para não misturar as versões e os modelos com outros arquivos.
 pub fn pasta_nova(escolhida: &Path) -> PathBuf {
@@ -120,6 +130,10 @@ fn executar(app: &AppHandle) -> Result<String, String> {
     let pasta = pasta_llama(app).ok_or("Escolha a pasta do llama.cpp nas configurações.")?;
     if pasta.join("llama-server.exe").is_file() {
         return Err("A pasta do llama.cpp tem o llama-server.exe direto. Para instalar sozinho, cada versão precisa ficar numa subpasta (b12977, b13368...).".into());
+    }
+    // Antes de baixar centenas de MB para descobrir no teste que ele não abre
+    if falta_vc() {
+        return Err("Falta o Visual C++ Redistributable da Microsoft, que o llama.cpp usa. Instale-o e tente de novo.".into());
     }
     // Na primeira instalação ninguém consultou o GitHub ainda
     if crate::atualizacao::alvo(app).is_none() {

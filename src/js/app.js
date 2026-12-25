@@ -232,11 +232,14 @@ function render(s) {
 
   // Sem llama.cpp: oferece instalar. Com ele e sem modelo: leva ao download de um
   const instalando = ['baixando', 'conferindo', 'extraindo', 'testando'].includes(s.instalacao?.fase);
-  const falta = s.instalar_llama
+  const falta = s.falta_vc
+    ? 'Falta o Visual C++ Redistributable, um componente gratuito da Microsoft que o llama.cpp usa. Baixe, instale e volte aqui: este aviso muda sozinho.'
+    : s.instalar_llama
     ? 'O llama.cpp ainda não está neste PC. O app baixa a versão certa para a sua placa de vídeo e confere o arquivo.'
     : s.erro_llama || (!modelos.length && cfg ? 'Nenhum modelo .gguf na pasta de modelos.' : '');
   $('#nota-config').hidden = !falta || instalando;
-  $('#btn-llama-instalar').hidden = !s.instalar_llama;
+  $('#btn-vc-baixar').hidden = !s.falta_vc;
+  $('#btn-llama-instalar').hidden = !s.instalar_llama || s.falta_vc;
   $('#btn-baixar-modelo').hidden = !!s.erro_llama;
   $('#btn-configurar').textContent = s.instalar_llama ? 'Já tenho' : 'Configurar';
   $('#btn-configurar').classList.toggle('btn-ghost', s.instalar_llama || !s.erro_llama);
@@ -344,6 +347,7 @@ $('#btn-llama-instalar').addEventListener('click', async () => {
   await carregarModelos();
   atualizar();
 });
+$('#btn-vc-baixar').addEventListener('click', () => api.vcBaixar().catch(() => {}));
 $('#btn-baixar-modelo').addEventListener('click', () => gerencia.abrir());
 for (const b of $$('#seg-perfil button')) {
   b.addEventListener('click', () => api.perfilDefinir(b.dataset.perfil).then(atualizar).catch(() => {}));

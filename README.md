@@ -50,6 +50,7 @@ A interface é só em português do Brasil.
 
 - Windows 10 ou 11, x64.
 - O llama.cpp para Windows. O app o instala na primeira vez, ou usa um que você já tenha (para placa NVIDIA, o build CUDA com as DLLs do `cudart` na mesma pasta).
+- O [Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe) da Microsoft, que o llama.cpp usa. Muitos PCs já têm; se faltar, o app avisa e abre o download.
 - Placa NVIDIA é opcional: sem o `nvidia-smi`, o app conta a VRAM livre como zero.
 
 ## Instalar

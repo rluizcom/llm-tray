@@ -106,6 +106,8 @@ struct Status {
     erro_llama: Option<String>,
     /// Não há llama.cpp nenhum e dá para o app instalar: sem pasta escolhida, ou com ela vazia de versões.
     instalar_llama: bool,
+    /// Falta o runtime do Visual C++, sem o qual o llama.cpp instalado pelo app não abre.
+    falta_vc: bool,
     /// RAM livre + VRAM livre - margem: o que dá para carregar agora com folga.
     cabe_gib: f64,
     porta: u16,
@@ -190,6 +192,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         versao_servidor,
         erro_llama,
         instalar_llama,
+        falta_vc: instalar_llama && instalar::falta_vc(),
         cabe_gib: m.cabe_gib,
         porta: cfg.porta,
         aviso_gib: cfg.aviso_gib,
@@ -427,6 +430,12 @@ fn llama_instalar(app: AppHandle, pasta: Option<String>) -> Result<(), String> {
     instalar::iniciar(&app)
 }
 
+/// Abre no navegador o download do runtime do Visual C++, no site da Microsoft.
+#[tauri::command]
+fn vc_baixar() {
+    abrir_url(instalar::URL_VC);
+}
+
 #[tauri::command]
 fn versao_cancelar(app: AppHandle) {
     instalar::cancelar(&app);
@@ -567,6 +576,7 @@ pub fn run() {
             versao_abrir,
             versao_instalar,
             llama_instalar,
+            vc_baixar,
             versao_cancelar,
             versao_fechar,
             hf_buscar,
