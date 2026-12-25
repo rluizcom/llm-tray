@@ -96,6 +96,18 @@ fn pasta_llama(app: &AppHandle) -> Option<PathBuf> {
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
 
+/// Onde pôr o llama.cpp a partir da pasta escolhida: ela mesma, se já tiver um, estiver vazia ou se chamar
+/// llama.cpp. Senão, uma subpasta llama.cpp, para não misturar as versões e os modelos com outros arquivos.
+pub fn pasta_nova(escolhida: &Path) -> PathBuf {
+    let com_nome = escolhida.file_name().is_some_and(|n| n.eq_ignore_ascii_case("llama.cpp"));
+    let vazia = std::fs::read_dir(escolhida).is_ok_and(|mut d| d.next().is_none());
+    if com_nome || vazia || servidor::achar_exe(&escolhida.to_string_lossy()).is_ok() {
+        escolhida.to_path_buf()
+    } else {
+        escolhida.join("llama.cpp")
+    }
+}
+
 fn cancelado(app: &AppHandle) -> Result<(), String> {
     if app.state::<Instalacao>().cancelar.load(Ordering::SeqCst) {
         Err("Instalação cancelada.".into())
@@ -109,7 +121,11 @@ fn executar(app: &AppHandle) -> Result<String, String> {
     if pasta.join("llama-server.exe").is_file() {
         return Err("A pasta do llama.cpp tem o llama-server.exe direto. Para instalar sozinho, cada versão precisa ficar numa subpasta (b12977, b13368...).".into());
     }
-    let (versao, build) = crate::atualizacao::alvo(app).ok_or("Ainda não se sabe qual é a versão nova: use \"Conferir agora\".")?;
+    // Na primeira instalação ninguém consultou o GitHub ainda
+    if crate::atualizacao::alvo(app).is_none() {
+        crate::atualizacao::conferir(app)?;
+    }
+    let (versao, build) = crate::atualizacao::alvo(app).ok_or("O GitHub não informou a versão estável do llama.cpp.")?;
     let destino = pasta.join(format!("b{build}"));
     if destino.join("llama-server.exe").is_file() {
         return Err(format!("A b{build} já está instalada."));
@@ -548,6 +564,30 @@ mod tests {
         .iter()
         .map(|n| ativo(n))
         .collect()
+    }
+
+    #[test]
+    fn primeira_instalacao_nao_mistura_com_outros_arquivos() {
+        let base = std::env::temp_dir().join(format!("llm-tray-pasta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let cria = |p: &str| {
+            let d = base.join(p);
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        };
+        let vazia = cria("vazia");
+        assert_eq!(pasta_nova(&vazia), vazia);
+        let usada = cria("usada");
+        std::fs::write(usada.join("foto.jpg"), "x").unwrap();
+        assert_eq!(pasta_nova(&usada), usada.join("llama.cpp"));
+        let nome = cria("Llama.cpp");
+        std::fs::write(nome.join("leia.txt"), "x").unwrap();
+        assert_eq!(pasta_nova(&nome), nome);
+        let tem = cria("tem");
+        std::fs::create_dir_all(tem.join("b13368")).unwrap();
+        std::fs::write(tem.join("b13368").join("llama-server.exe"), "x").unwrap();
+        assert_eq!(pasta_nova(&tem), tem);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

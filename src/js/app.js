@@ -168,7 +168,7 @@ function notaVersao(v, ins) {
       barra.querySelector('i').style.width = '';
     }
   } else if (f === 'concluido') {
-    titulo = 'llama.cpp atualizado';
+    titulo = 'llama.cpp instalado';
     texto = ins.mensagem;
     botoes.fechar = true;
   } else if (f === 'erro') {
@@ -230,8 +230,16 @@ function render(s) {
   $('#nota-erro').hidden = e.fase !== 'erro';
   $('#nota-erro-texto').textContent = e.erro ?? '';
 
-  const falta = s.erro_llama || (!modelos.length && cfg ? 'Nenhum modelo .gguf na pasta de modelos.' : '');
-  $('#nota-config').hidden = !falta;
+  // Sem llama.cpp: oferece instalar. Com ele e sem modelo: leva ao download de um
+  const instalando = ['baixando', 'conferindo', 'extraindo', 'testando'].includes(s.instalacao?.fase);
+  const falta = s.instalar_llama
+    ? 'O llama.cpp ainda não está neste PC. O app baixa a versão certa para a sua placa de vídeo e confere o arquivo.'
+    : s.erro_llama || (!modelos.length && cfg ? 'Nenhum modelo .gguf na pasta de modelos.' : '');
+  $('#nota-config').hidden = !falta || instalando;
+  $('#btn-llama-instalar').hidden = !s.instalar_llama;
+  $('#btn-baixar-modelo').hidden = !!s.erro_llama;
+  $('#btn-configurar').textContent = s.instalar_llama ? 'Já tenho' : 'Configurar';
+  $('#btn-configurar').classList.toggle('btn-ghost', s.instalar_llama || !s.erro_llama);
   $('#nota-config-texto').textContent = falta || '';
 
   const notaRam = $('#nota-ram');
@@ -323,6 +331,20 @@ $('#btn-versao-fechar').addEventListener('click', () => api.versaoFechar().then(
 $('#btn-versao-novidades').addEventListener('click', () => api.versaoAbrir(false).catch(() => {}));
 $('#btn-versao-dispensar').addEventListener('click', () => api.versaoDispensar().then(atualizar).catch(() => {}));
 $('#btn-configurar').addEventListener('click', abrirConfig);
+$('#btn-llama-instalar').addEventListener('click', async () => {
+  // Sem pasta na configuração, pergunta onde pôr; o app cria uma subpasta se ela já tiver outros arquivos
+  const pasta = cfg?.pasta_llama ? null : await api.escolherPasta('Onde guardar o llama.cpp e os modelos', null).catch(() => null);
+  if (!pasta && !cfg?.pasta_llama) return;
+  try {
+    await api.llamaInstalar(pasta);
+  } catch (err) {
+    $('#nota-config-texto').textContent = String(err);
+    return;
+  }
+  await carregarModelos();
+  atualizar();
+});
+$('#btn-baixar-modelo').addEventListener('click', () => gerencia.abrir());
 for (const b of $$('#seg-perfil button')) {
   b.addEventListener('click', () => api.perfilDefinir(b.dataset.perfil).then(atualizar).catch(() => {}));
 }

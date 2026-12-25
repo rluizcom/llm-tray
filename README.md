@@ -49,14 +49,14 @@ A interface é só em português do Brasil.
 ## Requisitos
 
 - Windows 10 ou 11, x64.
-- Um build Windows do llama.cpp, com o `llama-server.exe`. Para placa NVIDIA, o build CUDA com as DLLs do `cudart` extraídas na mesma pasta.
+- O llama.cpp para Windows. O app o instala na primeira vez, ou usa um que você já tenha (para placa NVIDIA, o build CUDA com as DLLs do `cudart` na mesma pasta).
 - Placa NVIDIA é opcional: sem o `nvidia-smi`, o app conta a VRAM livre como zero.
 
 ## Instalar
 
 Ainda não há instalador publicado. Para usar, compile pelo passo a passo de "Rodar e compilar": o `tauri build` gera um instalador para o usuário atual, sem precisar de administrador. Ele não tem assinatura digital, então o SmartScreen do Windows pode avisar ao abrir.
 
-Na primeira vez, aponte nas configurações a pasta do llama.cpp e a dos modelos.
+Na primeira vez, clique em **Instalar o llama.cpp** e escolha onde guardá-lo: o app baixa a versão certa para a sua placa de vídeo. Se a pasta escolhida já tiver outros arquivos, ele cria uma subpasta `llama.cpp`. Depois, **Baixar um modelo** abre a busca no Hugging Face. Se você já tem o llama.cpp, **Já tenho** abre as configurações para apontar as pastas.
 
 ## Pastas
 

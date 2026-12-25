@@ -104,6 +104,8 @@ struct Status {
     /// Versão do servidor ligado (a pasta do executável), para saber se a escolhida só entra ao religar.
     versao_servidor: Option<String>,
     erro_llama: Option<String>,
+    /// Não há llama.cpp nenhum e dá para o app instalar: sem pasta escolhida, ou com ela vazia de versões.
+    instalar_llama: bool,
     /// RAM livre + VRAM livre - margem: o que dá para carregar agora com folga.
     cabe_gib: f64,
     porta: u16,
@@ -170,6 +172,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         Ok((_, v, fixa)) => (Some(v), fixa, None),
         Err(e) => (None, false, Some(e)),
     };
+    let instalar_llama = erro_llama.is_some() && (cfg.pasta_llama.is_empty() || std::path::Path::new(&cfg.pasta_llama).is_dir());
     let versao_servidor = estado
         .pid
         .and_then(memoria::caminho)
@@ -186,6 +189,7 @@ async fn status(app: AppHandle) -> Result<Status, String> {
         versao_fixada,
         versao_servidor,
         erro_llama,
+        instalar_llama,
         cabe_gib: m.cabe_gib,
         porta: cfg.porta,
         aviso_gib: cfg.aviso_gib,
@@ -403,6 +407,26 @@ fn versao_instalar(app: AppHandle) -> Result<(), String> {
     instalar::iniciar(&app)
 }
 
+/// Primeira instalação do llama.cpp. `pasta`: a que a pessoa escolheu no seletor; sem ela, a da configuração.
+/// Se já houver um llama.cpp na escolhida, só passa a usar.
+#[tauri::command]
+fn llama_instalar(app: AppHandle, pasta: Option<String>) -> Result<(), String> {
+    if let Some(p) = pasta {
+        let destino = instalar::pasta_nova(std::path::Path::new(&p));
+        std::fs::create_dir_all(&destino).map_err(|e| format!("Não foi possível criar a pasta {}: {e}", destino.display()))?;
+        let n = app.state::<Nucleo>();
+        let mut cfg = n.config();
+        cfg.pasta_llama = destino.to_string_lossy().into_owned();
+        cfg.salvar(&n.cfg_arquivo)?;
+        *n.cfg.lock().unwrap() = cfg.clone();
+        mudou(&app);
+        if servidor::achar_exe(&cfg.pasta_llama).is_ok() {
+            return Ok(());
+        }
+    }
+    instalar::iniciar(&app)
+}
+
 #[tauri::command]
 fn versao_cancelar(app: AppHandle) {
     instalar::cancelar(&app);
@@ -542,6 +566,7 @@ pub fn run() {
             versao_dispensar,
             versao_abrir,
             versao_instalar,
+            llama_instalar,
             versao_cancelar,
             versao_fechar,
             hf_buscar,
