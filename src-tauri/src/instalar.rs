@@ -369,7 +369,7 @@ fn extrair(app: &AppHandle, zip: &Path, dir: &Path) -> Result<(), String> {
     for i in 0..z.len() {
         cancelado(app)?;
         let mut item = z.by_index(i).map_err(|e| falha(e.to_string()))?;
-        let rel = item.enclosed_name().ok_or_else(|| falha(format!("caminho inválido ({})", item.name())))?;
+        let rel = item.enclosed_name().ok_or_else(|| falha(format!("caminho inválido ({})", String::from_utf8_lossy(item.name_raw()))))?;
         let alvo = dir.join(rel);
         if item.is_dir() {
             std::fs::create_dir_all(&alvo).map_err(|e| falha(e.to_string()))?;

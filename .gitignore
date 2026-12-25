@@ -2,7 +2,10 @@
 CLAUDE.md
 .claude/
 
-# Build (o target do Rust fica em C:\build\cargo-target, ver .cargo/config.toml)
+# Configuração local do Cargo (cada PC escolhe a sua pasta de build)
+/.cargo/config.toml
+
+# Build
 target/
 dist/
 node_modules/

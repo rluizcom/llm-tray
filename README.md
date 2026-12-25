@@ -40,11 +40,19 @@ App de bandeja para Windows que liga e desliga o [llama.cpp](https://github.com/
 
 O chat é o do próprio `llama-server`, em `http://127.0.0.1:<porta>`.
 
+A interface é só em português do Brasil.
+
 ## Requisitos
 
 - Windows 10 ou 11, x64.
 - Um build Windows do llama.cpp, com o `llama-server.exe`. Para placa NVIDIA, o build CUDA com as DLLs do `cudart` extraídas na mesma pasta.
 - Placa NVIDIA é opcional: sem o `nvidia-smi`, o app conta a VRAM livre como zero.
+
+## Instalar
+
+Ainda não há instalador publicado. Para usar, compile pelo passo a passo de "Rodar e compilar": o `tauri build` gera um instalador para o usuário atual, sem precisar de administrador. Ele não tem assinatura digital, então o SmartScreen do Windows pode avisar ao abrir.
+
+Na primeira vez, aponte nas configurações a pasta do llama.cpp e a dos modelos.
 
 ## Pastas
 
@@ -69,7 +77,7 @@ Servem para atalhos na Área de Trabalho ou para scripts.
 
 ## Rodar e compilar
 
-Tauri 2 com a Tauri CLI global (`npm i -g @tauri-apps/cli`), sem `node_modules` no repositório. O `.cargo/config.toml` manda o build do Rust para fora do repositório.
+Precisa do [Rust](https://rustup.rs), das ferramentas de C++ do Visual Studio e da Tauri CLI 2 global (`npm i -g @tauri-apps/cli`), sem `node_modules` no repositório.
 
 ```powershell
 tauri dev
@@ -79,7 +87,12 @@ tauri dev
 tauri build
 ```
 
-O instalador NSIS (usuário atual, em português) sai em `<target-dir>\release\bundle\nsis`.
+O instalador NSIS (usuário atual, em português) sai em `src-tauri\target\release\bundle\nsis`. O build passa de gigas: para pôr em outra pasta, crie um `.cargo\config.toml` na raiz (o git o ignora):
+
+```toml
+[build]
+target-dir = "C:/caminho/para/o/build"
+```
 
 Testes: `cargo test` na pasta `src-tauri`. O `cargo test -- --ignored` roda também o que usa a rede: baixa um GGUF de 16 MB do Hugging Face para conferir a retomada e o SHA-256.
 
@@ -106,3 +119,14 @@ Testes: `cargo test` na pasta `src-tauri`. O `cargo test -- --ignored` roda tamb
 | `src/js/velocidade.js` | Janela "Velocidade": médias por modelo e versão, limpar |
 | `src/css/llm.css` | Diagramação do popup |
 | `src/css/tokens.css`, `components.css`, `app.css`, `js/settings.js`, `js/boot.js` | Visual do modelo de app (tokens, moldura e cartão, barra de título sem clarão) |
+
+## Contributors
+
+- [Robson Luiz](https://github.com/rluizcom), autor do projeto
+- [Claude](https://claude.com/claude-code), da Anthropic, pelo Claude Code: apoio no código, nos testes e na documentação
+
+## Licença
+
+[MIT](LICENSE). As fontes em `src/fonts` (Inter, Space Grotesk e JetBrains Mono) têm licença própria, a SIL Open Font License, nos arquivos `OFL-*.txt` da mesma pasta.
+
+Projeto independente, sem vínculo com o llama.cpp nem com o Hugging Face.

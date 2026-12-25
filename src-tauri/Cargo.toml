@@ -3,9 +3,10 @@ name = "llm-tray"
 version = "1.0.0"
 description = "App de bandeja que liga e desliga o llama.cpp oficial e protege o PC de travar por falta de memória"
 authors = ["Robson Luiz"]
+license = "MIT"
 repository = "https://github.com/rluizcom/llm-tray"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.89"
 
 [lib]
 # O sufixo _lib evita conflito de nome entre lib e bin no Windows (cargo#8519)
@@ -27,7 +28,7 @@ sha2 = "0.10"
 # Baixar e extrair dentro do app: chamar o curl.exe e o tar.exe fez o Windows Defender
 # acusar o app como trojan (detecção por comportamento, 20/12/2026). TLS pelo Schannel do Windows.
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # API do Windows: barra de título (DWM), memória, processos, Job Object, abrir URL e a chave Run.
 # A mesma versão que o Tauri já usa, para não compilar duas.
