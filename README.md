@@ -14,7 +14,7 @@ App de bandeja que liga e desliga o [llama.cpp](https://github.com/ggml-org/llam
 
 [**Baixar para Windows**](https://github.com/rluizcom/llm-tray/releases/latest) · [Como instalar](#instalar) · [Recursos em detalhe](docs/recursos.md) · [Compilar](docs/desenvolvimento.md)
 
-<img src="docs/popup.png" width="430" alt="Popup do LLM Tray com um modelo ligado: perfil de raciocínio, velocidade em tokens por segundo e uso de RAM e VRAM">
+<img src="docs/popup.png" width="350" alt="Popup do LLM Tray com um modelo ligado: perfil de raciocínio, velocidade em tokens por segundo e uso de RAM e VRAM">
 
 </div>
 
@@ -24,13 +24,13 @@ Um modelo local ocupa muita memória e divide o PC com o navegador e os outros p
 
 | Recurso | O que faz |
 | --- | --- |
-| 🛡️ **Protege a memória** | Confere se o modelo cabe antes de carregar e vigia a RAM do PC inteiro. Se ela estiver acabando, avisa e, no limite, desliga o modelo antes de o Windows travar. |
-| 🪶 **Quase não pesa** | Abre com o Windows só na bandeja, com ~24 MB de memória e nenhum modelo carregado. |
-| ⚡ **Instala tudo sozinho** | Baixa o llama.cpp certo para a sua placa (CUDA, Vulkan ou CPU), avisa das versões novas e volta à anterior se precisar. |
-| 🔎 **Encontra modelos** | Busca no Hugging Face, mostra quais cabem no seu PC e confere cada download. |
-| 🧠 **Regula o raciocínio** | Rápido, Equilibrado ou Pensar, com opções próprias para cada modelo, inclusive visão. |
-| 📱 **Funciona no celular** | Acesso opcional pela rede local e pelo Tailscale, com chave de API e regra de firewall restrita. |
-| 📊 **Mede a velocidade** | Média de cada modelo por versão do llama.cpp. O texto das conversas nunca é gravado. |
+| 🛡️&nbsp;**Protege&nbsp;a&nbsp;memória** | Confere se o modelo cabe antes de carregar e vigia a RAM do PC inteiro. Se ela estiver acabando, avisa e, no limite, desliga o modelo antes de o Windows travar. |
+| 🪶&nbsp;**Quase&nbsp;não&nbsp;pesa** | Abre com o Windows só na bandeja, com ~24 MB de memória e nenhum modelo carregado. |
+| ⚡&nbsp;**Instala&nbsp;tudo&nbsp;sozinho** | Baixa o llama.cpp certo para a sua placa (CUDA, Vulkan ou CPU), avisa das versões novas e volta à anterior se precisar. |
+| 🔎&nbsp;**Encontra&nbsp;modelos** | Busca no Hugging Face, mostra quais cabem no seu PC e confere cada download. |
+| 🧠&nbsp;**Regula&nbsp;o&nbsp;raciocínio** | Rápido, Equilibrado ou Pensar, com opções próprias para cada modelo, inclusive visão. |
+| 📱&nbsp;**Funciona&nbsp;no&nbsp;celular** | Acesso opcional pela rede local e pelo Tailscale, com chave de API e regra de firewall restrita. |
+| 📊&nbsp;**Mede&nbsp;a&nbsp;velocidade** | Média de cada modelo por versão do llama.cpp. O texto das conversas nunca é gravado. |
 
 O chat é o do próprio llama.cpp, aberto no navegador. A interface do app é só em português do Brasil.
 
@@ -42,7 +42,8 @@ O chat é o do próprio llama.cpp, aberto no navegador. A interface do app é s�
 
 Já tem o llama.cpp? Use **Já tenho** e aponte as pastas.
 
-> [!WARNING]
+> ⚠️ **Aviso do Windows**
+>
 > O instalador ainda não tem assinatura digital. O SmartScreen pode avisar que o app não é reconhecido, e o Smart App Control do Windows 11, onde estiver ligado, bloqueia a instalação. Não desligue essa proteção por causa dele: espere uma versão assinada ou [compile pelo código](docs/desenvolvimento.md).
 
 <details>
